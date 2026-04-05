@@ -1,0 +1,146 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 210 20% 98%;
+    --foreground: 222 47% 11%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 47% 11%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 47% 11%;
+    --primary: 239 84% 63%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 210 20% 94%;
+    --secondary-foreground: 222 47% 11%;
+    --muted: 210 20% 95%;
+    --muted-foreground: 215 16% 47%;
+    --accent: 210 20% 94%;
+    --accent-foreground: 222 47% 11%;
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 214 20% 90%;
+    --input: 214 20% 92%;
+    --ring: 239 84% 63%;
+    --radius: 0.625rem;
+    /* Sidebar — purple theme */
+    --sidebar: 248 52% 60%;
+    --sidebar-foreground: 248 30% 88%;
+    --sidebar-active: 248 52% 40%;
+    --sidebar-active-foreground: 0 0% 100%;
+    --sidebar-border: 248 40% 55%;
+    --sidebar-hover: 248 52% 55%;
+    /* Shadows */
+    --shadow-sm: 0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04);
+    --shadow: 0 4px 6px -1px rgba(0,0,0,0.07), 0 2px 4px -1px rgba(0,0,0,0.04);
+    --shadow-md: 0 10px 15px -3px rgba(0,0,0,0.08), 0 4px 6px -2px rgba(0,0,0,0.04);
+    --shadow-lg: 0 20px 25px -5px rgba(0,0,0,0.1), 0 10px 10px -5px rgba(0,0,0,0.04);
+  }
+
+  .dark {
+    --background: 222 47% 7%;
+    --foreground: 210 20% 92%;
+    --card: 222 44% 10%;
+    --card-foreground: 210 20% 92%;
+    --popover: 222 44% 10%;
+    --popover-foreground: 210 20% 92%;
+    --primary: 239 84% 66%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 222 40% 15%;
+    --secondary-foreground: 210 20% 90%;
+    --muted: 222 40% 14%;
+    --muted-foreground: 215 20% 52%;
+    --accent: 222 40% 15%;
+    --accent-foreground: 210 20% 90%;
+    --destructive: 0 70% 55%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 222 40% 17%;
+    --input: 222 40% 16%;
+    --ring: 239 84% 66%;
+    --sidebar: 248 52% 55%;
+    --sidebar-foreground: 248 30% 85%;
+    --sidebar-active: 248 52% 38%;
+    --sidebar-active-foreground: 0 0% 100%;
+    --sidebar-border: 248 40% 50%;
+    --sidebar-hover: 248 52% 52%;
+    --shadow-sm: 0 1px 3px rgba(0,0,0,0.2);
+    --shadow: 0 4px 6px -1px rgba(0,0,0,0.25);
+    --shadow-md: 0 10px 15px -3px rgba(0,0,0,0.3);
+    --shadow-lg: 0 20px 25px -5px rgba(0,0,0,0.35);
+  }
+}
+
+@layer base {
+  * { @apply border-border; }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: "rlig" 1, "calt" 1;
+  }
+
+  h1, h2, h3, h4 { @apply tracking-tight; }
+}
+
+@layer utilities {
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--border)) transparent;
+  }
+  .scrollbar-thin::-webkit-scrollbar { width: 5px; height: 5px; }
+  .scrollbar-thin::-webkit-scrollbar-track { background: transparent; }
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background: hsl(var(--border));
+    border-radius: 3px;
+  }
+  .scrollbar-thin::-webkit-scrollbar-thumb:hover {
+    background: hsl(var(--muted-foreground) / 0.4);
+  }
+
+  /* Glass effect */
+  .glass {
+    background: hsl(var(--card) / 0.8);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+
+  /* Gradient text */
+  .gradient-text {
+    @apply bg-clip-text text-transparent;
+    background-image: linear-gradient(135deg, hsl(var(--primary)), hsl(259 84% 66%));
+  }
+
+  /* Card glow on hover */
+  .card-hover {
+    @apply transition-all duration-200;
+  }
+  .card-hover:hover {
+    box-shadow: 0 0 0 1px hsl(var(--primary) / 0.2), var(--shadow-md);
+    transform: translateY(-1px);
+  }
+
+  /* Stat card gradient borders */
+  .stat-card-blue { border-top: 3px solid #3B82F6; }
+  .stat-card-emerald { border-top: 3px solid #10B981; }
+  .stat-card-violet { border-top: 3px solid #8B5CF6; }
+  .stat-card-orange { border-top: 3px solid #F97316; }
+  .stat-card-cyan { border-top: 3px solid #06B6D4; }
+  .stat-card-pink { border-top: 3px solid #EC4899; }
+  .stat-card-amber { border-top: 3px solid #F59E0B; }
+  .stat-card-red { border-top: 3px solid #EF4444; }
+}
+
+/* Input focus glow */
+input:focus, textarea:focus, select:focus {
+  outline: none;
+  box-shadow: 0 0 0 3px hsl(var(--primary) / 0.15);
+}
+
+/* Smooth page transitions */
+.page-enter {
+  animation: fadeSlideIn 0.2s ease-out;
+}
+@keyframes fadeSlideIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
