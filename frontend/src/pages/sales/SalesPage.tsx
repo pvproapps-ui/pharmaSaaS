@@ -53,7 +53,7 @@ export function SalesPage() {
 
       {/* Today's summary */}
       {totals && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="mobile-tiles grid grid-cols-2 sm:grid-cols-4 gap-3">
           {[
             { label: "Today's Sales", value: formatCurrency(totals._sum?.totalAmount || 0, symbol), color: 'text-blue-600' },
             { label: 'Collected', value: formatCurrency(totals._sum?.paidAmount || 0, symbol), color: 'text-emerald-600' },
@@ -70,7 +70,7 @@ export function SalesPage() {
 
       {/* Filters */}
       <div className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1 max-w-xs">
+        <div className="relative flex-1 sm:max-w-xs">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
           <input
             value={search}
@@ -95,7 +95,7 @@ export function SalesPage() {
       <Card>
         <CardContent className="p-0">
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full text-sm table-sticky-actions">
               <thead>
                 <tr className="border-b border-border bg-muted/40">
                   <th className="text-left px-4 py-3 font-medium text-muted-foreground text-xs">Invoice</th>
@@ -123,8 +123,8 @@ export function SalesPage() {
                       <td className="px-4 py-3 text-right text-emerald-600 hidden sm:table-cell">{formatCurrency(s.paidAmount, symbol)}</td>
                       <td className="px-4 py-3 text-right text-destructive hidden md:table-cell">{formatCurrency(s.dueAmount, symbol)}</td>
                       <td className="px-4 py-3 text-center">
-                        <Badge variant={s.payStatus === 'PAID' ? 'success' : s.payStatus === 'DUE' ? 'destructive' : 'warning'}>
-                          {s.payStatus}
+                        <Badge variant={s.status === 'CANCELLED' ? 'secondary' : s.payStatus === 'PAID' ? 'success' : s.payStatus === 'DUE' ? 'destructive' : 'warning'}>
+                          {s.status === 'CANCELLED' ? 'CANCELLED' : s.payStatus}
                         </Badge>
                       </td>
                       <td className="px-4 py-3 text-right text-xs text-muted-foreground hidden lg:table-cell">{formatDateTime(s.createdAt)}</td>
@@ -160,12 +160,12 @@ export function SalesPage() {
               </tbody>
             </table>
           </div>
-          {meta && meta.totalPages > 1 && (
+          {meta && (meta.totalPages ?? 1) > 1 && (
             <div className="flex items-center justify-between px-4 py-3 border-t border-border">
               <p className="text-xs text-muted-foreground">Page {page} of {meta.totalPages}</p>
               <div className="flex gap-1">
                 <Button variant="outline" size="icon" onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1}><ChevronLeft className="h-4 w-4" /></Button>
-                <Button variant="outline" size="icon" onClick={() => setPage(p => p + 1)} disabled={page >= meta.totalPages}><ChevronRight className="h-4 w-4" /></Button>
+                <Button variant="outline" size="icon" onClick={() => setPage(p => p + 1)} disabled={page >= (meta.totalPages ?? 1)}><ChevronRight className="h-4 w-4" /></Button>
               </div>
             </div>
           )}

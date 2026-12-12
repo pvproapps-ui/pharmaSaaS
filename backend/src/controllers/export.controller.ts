@@ -3,11 +3,8 @@ import ExcelJS from 'exceljs';
 import { prisma } from '../lib/prisma';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { writeAuditLog } from '../utils/audit.utils';
+import { getBranchId, dateRange } from '../utils/branch.utils';
 
-const getBranchId = (req: AuthRequest): string => {
-  if (req.user?.role === 'MASTER_ADMIN' && req.query.branchId) return req.query.branchId as string;
-  return req.user!.branchId!;
-};
 
 const styleHeader = (sheet: ExcelJS.Worksheet, cols: number) => {
   const row = sheet.getRow(1);
@@ -32,7 +29,7 @@ export const exportSales = async (req: AuthRequest, res: Response, next: NextFun
     if (from || to) {
       where.createdAt = {};
       if (from) (where.createdAt as Record<string, unknown>).gte = new Date(String(from));
-      if (to) (where.createdAt as Record<string, unknown>).lte = new Date(String(to));
+      if (to) (where.createdAt as Record<string, unknown>).lte = dateRange(undefined, to)!.lte;
     }
 
     const sales = await prisma.sale.findMany({
@@ -173,7 +170,7 @@ export const exportPurchases = async (req: AuthRequest, res: Response, next: Nex
     if (from || to) {
       where.purchaseDate = {};
       if (from) (where.purchaseDate as Record<string, unknown>).gte = new Date(String(from));
-      if (to) (where.purchaseDate as Record<string, unknown>).lte = new Date(String(to));
+      if (to) (where.purchaseDate as Record<string, unknown>).lte = dateRange(undefined, to)!.lte;
     }
 
     const purchases = await prisma.purchase.findMany({

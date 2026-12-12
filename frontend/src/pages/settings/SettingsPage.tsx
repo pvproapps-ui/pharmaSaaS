@@ -1,7 +1,10 @@
 import { useState, useEffect, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import { Building2, CreditCard, Package, Phone, Plus, Trash2, Printer, Eye, Upload, X, ShieldCheck, Bell } from 'lucide-react';
+import { Building2, CreditCard, Package, Phone, Plus, Trash2, Printer, Eye, Upload, X, ShieldCheck, Bell, Database, Edit } from 'lucide-react';
+import { ContactsTab } from './ContactsTab';
+import { DataTab } from './DataTab';
+import { DiscountSlabsCard } from './DiscountSlabsCard';
 import { settingsApi, authApi } from '@/api';
 import { useAuthStore } from '@/store/auth.store';
 import { BranchSettings, GstType } from '@/types';
@@ -11,7 +14,7 @@ import { Input } from '@/components/ui/input';
 import { toast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 
-type Tab = 'general' | 'receipt' | 'banks' | 'racks' | 'contacts' | 'compliance';
+type Tab = 'general' | 'receipt' | 'banks' | 'racks' | 'contacts' | 'compliance' | 'data';
 
 const PAPER_SIZES = [
   { value: '58mm', label: '58mm Thermal', desc: 'Small thermal receipt printer' },
@@ -51,6 +54,7 @@ export function SettingsPage() {
   const [tab, setTab] = useState<Tab>((searchParams.get('tab') as Tab) || 'general');
   const [bankForm, setBankForm] = useState({ name: '', accountName: '', accountNumber: '', bankBranch: '' });
   const [rackForm, setRackForm] = useState({ rowName: '', colName: '' });
+  const [editingBankId, setEditingBankId] = useState<string | null>(null);
 
   // General settings state
   const [general, setGeneral] = useState({ siteName: '', siteTitle: '', contact: '', email: '', address: '', currency: '', symbol: '', gstNumber: '', drugLicenseNo: '', stateCode: '', panNumber: '' });
@@ -111,6 +115,16 @@ export function SettingsPage() {
         lowStockThreshold: settings.lowStockThreshold ?? 10,
         expiryAlertDays: settings.expiryAlertDays ?? 30,
         notifyEmail: settings.notifyEmail ?? '',
+        maxDiscountPercent: settings.maxDiscountPercent ?? null,
+        requirePrescription: settings.requirePrescription ?? true,
+        purchaseBudget: settings.purchaseBudget ?? null,
+        safetyStockDays: settings.safetyStockDays ?? 7,
+        coverDays: settings.coverDays ?? 30,
+        loyaltyEnabled: settings.loyaltyEnabled ?? false,
+        loyaltyEarnPer100: settings.loyaltyEarnPer100 ?? 1,
+        loyaltyPointValue: settings.loyaltyPointValue ?? 1,
+        loyaltyMinRedeem: settings.loyaltyMinRedeem ?? 100,
+        reminderMaxPerWeek: settings.reminderMaxPerWeek ?? 1,
       });
       setGstDirty(false);
     }
@@ -192,9 +206,21 @@ export function SettingsPage() {
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['banks'] }); toast({ title: 'Bank added', variant: 'success' }); setBankForm({ name: '', accountName: '', accountNumber: '', bankBranch: '' }); },
   });
 
+  const updateBankMutation = useMutation({
+    mutationFn: () => settingsApi.updateBank(editingBankId!, bankForm),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['banks'] });
+      toast({ title: 'Bank updated', variant: 'success' });
+      setEditingBankId(null);
+      setBankForm({ name: '', accountName: '', accountNumber: '', bankBranch: '' });
+    },
+    onError: (err: { response?: { data?: { message?: string } } }) => toast({ title: err.response?.data?.message || 'Update failed', variant: 'destructive' }),
+  });
+
   const deleteBankMutation = useMutation({
     mutationFn: (id: string) => settingsApi.deleteBank(id),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['banks'] }); toast({ title: 'Bank deleted', variant: 'success' }); },
+    onError: (err: { response?: { data?: { message?: string } } }) => toast({ title: err.response?.data?.message || 'Delete failed', variant: 'destructive' }),
   });
 
   const createRackMutation = useMutation({
@@ -210,10 +236,11 @@ export function SettingsPage() {
   const tabs: { key: Tab; label: string; icon: React.ElementType }[] = [
     { key: 'general', label: 'General', icon: Building2 },
     { key: 'receipt', label: 'Receipt & Print', icon: Printer },
-    { key: 'compliance', label: 'GST & Compliance', icon: ShieldCheck },
+    { key: 'compliance', label: 'GST, Billing & Loyalty', icon: ShieldCheck },
     { key: 'banks', label: 'Banks', icon: CreditCard },
     { key: 'racks', label: 'Racks', icon: Package },
     { key: 'contacts', label: 'Contacts', icon: Phone },
+    { key: 'data', label: 'Data & Backup', icon: Database },
   ];
 
   return (
@@ -565,6 +592,48 @@ export function SettingsPage() {
             </CardContent>
           </Card>
 
+          {settings && <DiscountSlabsCard settings={settings} />}
+
+          {/* Billing controls */}
+          <Card>
+            <CardHeader><CardTitle className="text-sm flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-primary" />Billing, purchasing & loyalty</CardTitle></CardHeader>
+            <CardContent className="space-y-4">
+              <Toggle
+                checked={gstSettings.requirePrescription ?? true}
+                onChange={(v) => setG('requirePrescription', v)}
+                label="Require prescription for scheduled drugs"
+                desc="Schedule H needs patient and doctor; H1, X and narcotics also need the prescription number. Details go into the Schedule H register."
+              />
+              <div className="max-w-xs">
+                <Input label="Maximum discount a salesman can give (%)" type="number" min={0} max={100} step="0.5"
+                  placeholder="No limit"
+                  value={gstSettings.maxDiscountPercent ?? ''}
+                  onChange={(e) => setG('maxDiscountPercent', e.target.value === '' ? '' : Number(e.target.value))} />
+                <p className="text-xs text-muted-foreground mt-1">Managers and admins are not limited.</p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-border">
+                <p className="sm:col-span-3 text-sm font-semibold">Purchase planning</p>
+                <Input label="Budget per purchase plan" type="number" min={0} placeholder="No limit"
+                  value={gstSettings.purchaseBudget ?? ''} onChange={(e) => setG('purchaseBudget', e.target.value === '' ? '' : Number(e.target.value))} />
+                <Input label="Stock to cover (days)" type="number" min={7} max={180}
+                  value={gstSettings.coverDays ?? 30} onChange={(e) => setG('coverDays', Number(e.target.value))} />
+                <Input label="Safety stock (days)" type="number" min={0} max={90}
+                  value={gstSettings.safetyStockDays ?? 7} onChange={(e) => setG('safetyStockDays', Number(e.target.value))} />
+                <p className="sm:col-span-3 text-xs text-muted-foreground">Reorder suggestions keep enough stock for the supplier's lead time + safety days, and order up to the cover days.</p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2 border-t border-border">
+                <div className="sm:col-span-4"><Toggle checked={gstSettings.loyaltyEnabled ?? false} onChange={(v) => setG('loyaltyEnabled', v)} label="Loyalty points" desc="Customers earn points on bills and can redeem them as a discount. Your rules — set them below." /></div>
+                <Input label="Points per ₹100 billed" type="number" min={0} step="0.5" value={gstSettings.loyaltyEarnPer100 ?? 1} onChange={(e) => setG('loyaltyEarnPer100', Number(e.target.value))} />
+                <Input label="₹ value of 1 point" type="number" min={0} step="0.1" value={gstSettings.loyaltyPointValue ?? 1} onChange={(e) => setG('loyaltyPointValue', Number(e.target.value))} />
+                <Input label="Minimum points to redeem" type="number" min={1} value={gstSettings.loyaltyMinRedeem ?? 100} onChange={(e) => setG('loyaltyMinRedeem', Number(e.target.value))} />
+                <Input label="Reminders per customer per week" type="number" min={0} max={7} value={gstSettings.reminderMaxPerWeek ?? 1} onChange={(e) => setG('reminderMaxPerWeek', Number(e.target.value))} />
+              </div>
+              {gstDirty && (
+                <Button loading={saveGstMutation.isPending} onClick={() => saveGstMutation.mutate()}>Save controls</Button>
+              )}
+            </CardContent>
+          </Card>
+
           {/* GST Settings */}
           <Card>
             <CardHeader><CardTitle className="text-sm flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-primary" />GST Settings</CardTitle></CardHeader>
@@ -650,7 +719,7 @@ export function SettingsPage() {
       {tab === 'banks' && (
         <div className="space-y-4">
           <Card>
-            <CardHeader><CardTitle className="text-sm">Add Bank Account</CardTitle></CardHeader>
+            <CardHeader><CardTitle className="text-sm">{editingBankId ? 'Edit Bank Account' : 'Add Bank Account'}</CardTitle></CardHeader>
             <CardContent>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <Input label="Bank Name" value={bankForm.name} onChange={(e) => setBankForm({ ...bankForm, name: e.target.value })} />
@@ -658,16 +727,21 @@ export function SettingsPage() {
                 <Input label="Account Number" value={bankForm.accountNumber} onChange={(e) => setBankForm({ ...bankForm, accountNumber: e.target.value })} />
                 <Input label="Bank Branch" value={bankForm.bankBranch} onChange={(e) => setBankForm({ ...bankForm, bankBranch: e.target.value })} />
                 <div className="sm:col-span-2">
-                  <Button onClick={() => createBankMutation.mutate()} loading={createBankMutation.isPending}>
-                    <Plus className="h-4 w-4" />Add Bank
-                  </Button>
+                  <div className="flex gap-2">
+                    <Button onClick={() => (editingBankId ? updateBankMutation.mutate() : createBankMutation.mutate())} loading={createBankMutation.isPending || updateBankMutation.isPending}>
+                      <Plus className="h-4 w-4" />{editingBankId ? 'Save changes' : 'Add Bank'}
+                    </Button>
+                    {editingBankId && (
+                      <Button variant="outline" onClick={() => { setEditingBankId(null); setBankForm({ name: '', accountName: '', accountNumber: '', bankBranch: '' }); }}>Cancel</Button>
+                    )}
+                  </div>
                 </div>
               </div>
             </CardContent>
           </Card>
           <Card>
             <CardContent className="p-0">
-              <table className="w-full text-sm">
+              <table className="w-full text-sm table-sticky-actions">
                 <thead>
                   <tr className="border-b border-border bg-muted/40">
                     <th className="text-left px-4 py-3 font-medium text-muted-foreground text-xs">Bank</th>
@@ -683,7 +757,8 @@ export function SettingsPage() {
                       <td className="px-4 py-2.5 text-muted-foreground hidden sm:table-cell">{b.accountName || '—'}</td>
                       <td className="px-4 py-2.5 text-muted-foreground hidden md:table-cell">{b.accountNumber || '—'}</td>
                       <td className="px-4 py-2.5 text-center">
-                        <button onClick={() => { if (confirm('Delete bank?')) deleteBankMutation.mutate(b.id); }} className="p-1 hover:text-destructive"><Trash2 className="h-4 w-4" /></button>
+                        <button title="Edit" onClick={() => { setEditingBankId(b.id); setBankForm({ name: b.name, accountName: b.accountName || '', accountNumber: b.accountNumber || '', bankBranch: (b as { bankBranch?: string | null }).bankBranch || '' }); }} className="p-1 hover:text-primary"><Edit className="h-4 w-4" /></button>
+                        <button title="Delete" onClick={() => { if (confirm('Delete bank?')) deleteBankMutation.mutate(b.id); }} className="p-1 hover:text-destructive"><Trash2 className="h-4 w-4" /></button>
                       </td>
                     </tr>
                   ))}
@@ -694,6 +769,9 @@ export function SettingsPage() {
           </Card>
         </div>
       )}
+
+      {tab === 'contacts' && <ContactsTab />}
+      {tab === 'data' && <DataTab />}
 
       {/* ── Racks ── */}
       {tab === 'racks' && (

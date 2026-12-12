@@ -74,6 +74,16 @@
 @layer base {
   * { @apply border-border; }
 
+  html {
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+      "Noto Sans", "Noto Sans Telugu", "Noto Sans Devanagari", sans-serif;
+  }
+
+  /* Letter-spacing and small caps break the joined letters of Indic scripts */
+  html[lang="te"] *, html[lang="hi"] * {
+    letter-spacing: normal !important;
+  }
+
   body {
     @apply bg-background text-foreground antialiased;
     font-feature-settings: "rlig" 1, "calt" 1;
@@ -143,4 +153,78 @@ input:focus, textarea:focus, select:focus {
 @keyframes fadeSlideIn {
   from { opacity: 0; transform: translateY(6px); }
   to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ── Mobile tables ─────────────────────────────────────────────────────────
+   Tighter cells on phones, and an opt-in sticky last column so row actions
+   stay reachable while the rest of the table scrolls horizontally. */
+@media (max-width: 639px) {
+  main table th,
+  main table td {
+    padding-left: 0.625rem !important;
+    padding-right: 0.625rem !important;
+  }
+  .table-sticky-actions th:last-child,
+  .table-sticky-actions td:last-child {
+    position: sticky;
+    right: 0;
+    z-index: 1;
+    background: hsl(var(--card));
+    box-shadow: -8px 0 8px -8px hsl(var(--foreground) / 0.25);
+  }
+  /* header rows use a translucent muted tint — layer it over the card colour */
+  .table-sticky-actions thead th:last-child {
+    background: linear-gradient(hsl(var(--muted) / 0.4), hsl(var(--muted) / 0.4)), hsl(var(--card));
+  }
+}
+
+/* ── Phone & tablet colour ──────────────────────────────────────────────────
+   Below desktop width the content area gets a soft gradient and summary tiles
+   (wrap their grid in .mobile-tiles) take the dashboard's gradient palette.
+   Desktop is unchanged. */
+@media (max-width: 1023px) {
+  .app-main {
+    background:
+      radial-gradient(120% 60% at 0% 0%, hsl(239 84% 67% / 0.16) 0%, transparent 60%),
+      radial-gradient(100% 50% at 100% 30%, hsl(271 81% 66% / 0.12) 0%, transparent 60%),
+      linear-gradient(180deg, hsl(226 100% 97%) 0%, hsl(250 100% 98%) 45%, hsl(166 76% 97%) 100%);
+    background-attachment: local;
+  }
+  .dark .app-main {
+    background:
+      radial-gradient(120% 60% at 0% 0%, hsl(239 84% 40% / 0.25) 0%, transparent 60%),
+      radial-gradient(100% 50% at 100% 30%, hsl(271 81% 40% / 0.18) 0%, transparent 60%),
+      hsl(var(--background));
+    background-attachment: local;
+  }
+
+  .mobile-tiles > * {
+    border-color: transparent !important;
+    box-shadow: 0 6px 18px -8px rgb(30 27 75 / 0.45);
+    position: relative;
+    overflow: hidden;
+  }
+  .mobile-tiles > *:nth-child(8n + 1) { background: linear-gradient(135deg, #1565C0 0%, #42A5F5 100%) !important; }
+  .mobile-tiles > *:nth-child(8n + 2) { background: linear-gradient(135deg, #2E7D32 0%, #66BB6A 100%) !important; }
+  .mobile-tiles > *:nth-child(8n + 3) { background: linear-gradient(135deg, #4527A0 0%, #7C4DFF 100%) !important; }
+  .mobile-tiles > *:nth-child(8n + 4) { background: linear-gradient(135deg, #00695C 0%, #26A69A 100%) !important; }
+  .mobile-tiles > *:nth-child(8n + 5) { background: linear-gradient(135deg, #AD1457 0%, #F06292 100%) !important; }
+  .mobile-tiles > *:nth-child(8n + 6) { background: linear-gradient(135deg, #E65100 0%, #FFA726 100%) !important; }
+  .mobile-tiles > *:nth-child(8n + 7) { background: linear-gradient(135deg, #0277BD 0%, #29B6F6 100%) !important; }
+  .mobile-tiles > *:nth-child(8n + 8) { background: linear-gradient(135deg, #B71C1C 0%, #EF5350 100%) !important; }
+  /* decorative circle, as on the dashboard cards */
+  .mobile-tiles > *::after {
+    content: '';
+    position: absolute;
+    right: -24px;
+    top: -24px;
+    width: 84px;
+    height: 84px;
+    border-radius: 9999px;
+    background: rgb(255 255 255 / 0.12);
+    pointer-events: none;
+  }
+  .mobile-tiles > * * { color: #fff !important; }
+  .mobile-tiles > * [class*="text-muted-foreground"] { color: rgb(255 255 255 / 0.8) !important; }
+  .mobile-tiles > * [class*="bg-"] { background: rgb(255 255 255 / 0.2) !important; }
 }

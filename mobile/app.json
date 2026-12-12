@@ -1,0 +1,89 @@
+{
+  "expo": {
+    "name": "PharmaSmart",
+    "slug": "pharmasmart",
+    "version": "1.0.2",
+    "orientation": "portrait",
+    "icon": "./assets/brand/icon.png",
+    "scheme": "pharmasmart",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "bundleIdentifier": "com.pvproapps.pharmasmart",
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSSpeechRecognitionUsageDescription": "PharmaSmart turns your voice notes into sale items.",
+        "NSMicrophoneUsageDescription": "PharmaSmart uses the microphone to note sales by voice."
+      }
+    },
+    "android": {
+      "package": "com.pvproapps.pharmasmart",
+      "versionCode": 3,
+      "adaptiveIcon": {
+        "backgroundColor": "#FFFFFF",
+        "foregroundImage": "./assets/brand/adaptive-foreground.png",
+        "backgroundImage": "./assets/brand/adaptive-background.png",
+        "monochromeImage": "./assets/brand/monochrome.png"
+      },
+      "softwareKeyboardLayoutMode": "resize",
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO"
+      ]
+    },
+    "web": {
+      "output": "static",
+      "favicon": "./assets/brand/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#FFFFFF",
+          "image": "./assets/brand/splash.png",
+          "imageWidth": 240
+        }
+      ],
+      "expo-secure-store",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "PharmaSmart uses the camera to scan medicine barcodes.",
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": true
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "PharmaSmart uses the microphone to note sales by voice.",
+          "speechRecognitionPermission": "PharmaSmart turns your voice notes into sale items.",
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox"
+          ]
+        }
+      ]
+    ],
+    "extra": {
+      "apiUrl": "https://pharmasmart.online/api",
+      "router": {},
+      "eas": {
+        "projectId": "df1b1700-2951-44b3-b8e0-90c8d58ca69d"
+      }
+    },
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    },
+    "owner": "pvproapps",
+    "updates": {
+      "url": "https://u.expo.dev/df1b1700-2951-44b3-b8e0-90c8d58ca69d",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    }
+  }
+}

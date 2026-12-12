@@ -92,64 +92,153 @@ enum NotificationChannel {
   SMS
 }
 
+/// Indian Drugs & Cosmetics Rules schedules that drive prescription checks
+enum DrugSchedule {
+  OTC
+  G
+  H
+  H1
+  X
+  NARCOTIC
+}
+
+enum PendingSaleStatus {
+  PENDING
+  CONFIRMED
+  DISCARDED
+}
+
+enum SaleStatus {
+  COMPLETED
+  CANCELLED
+}
+
+enum BatchStatus {
+  ACTIVE
+  QUARANTINED
+  RECALLED
+  RETURN_PENDING
+}
+
+/// Why stock changed — every change to Medicine.instock / MedicineBatch.qty writes one StockMovement
+enum MovementType {
+  OPENING
+  PURCHASE
+  SALE
+  SALE_RETURN
+  SALE_CANCEL
+  PURCHASE_RETURN
+  ADJUSTMENT
+  WRITE_OFF
+  TRANSFER_OUT
+  TRANSFER_IN
+  COUNT
+  IMPORT
+}
+
+enum TransferStatus {
+  DISPATCHED
+  RECEIVED
+  CANCELLED
+}
+
+enum StockCountStatus {
+  OPEN
+  POSTED
+  CANCELLED
+}
+
+enum PurchaseOrderStatus {
+  DRAFT
+  SENT
+  PARTIAL
+  RECEIVED
+  CANCELLED
+}
+
 // ─────────────────────────────────────────────
 // BRANCH (Tenant)
 // ─────────────────────────────────────────────
 
 model Branch {
-  id            String   @id @default(cuid())
-  code          String   @unique
-  name          String
-  logo          String?
-  address       String?
-  contact       String?
-  email         String?
-  currency      String   @default("INR")
-  symbol        String   @default("₹")
-  description   String?
-  isActive      Boolean  @default(true)
+  id             String   @id @default(cuid())
+  code           String   @unique
+  name           String
+  logo           String?
+  address        String?
+  contact        String?
+  email          String?
+  currency       String   @default("INR")
+  symbol         String   @default("₹")
+  description    String?
+  isActive       Boolean  @default(true)
   // India compliance
-  gstNumber     String?
-  drugLicenseNo String?
-  stateCode     String?
-  panNumber     String?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  gstNumber      String?
+  drugLicenseNo  String?
+  stateCode      String?
+  panNumber      String?
+  /// Branches of one owner share an organisation: they can transfer stock and get consolidated reports
+  organizationId String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
-  settings          BranchSettings?
-  users             User[]
-  medicines         Medicine[]
-  medicineBatches   MedicineBatch[]
-  customers         Customer[]
-  suppliers         Supplier[]
-  sales             Sale[]
-  purchases         Purchase[]
-  saleReturns       SaleReturn[]
-  banks             Bank[]
-  racks             Rack[]
-  accounts          Account[]
-  accountReports    AccountReport[]
-  closings          Closing[]
-  loginHistory      LoginHistory[]
-  doctors           Doctor[]
-  hospitals         Hospital[]
-  emergencyContacts EmergencyContact[]
-  subscriptions     BranchSubscription[]
-  paymentRecords    PaymentRecord[]
-  referralsMade     Referral[]           @relation("ReferrerBranch")
-  referralsReceived Referral[]           @relation("RefereeBranch")
-  stockAdjustments  StockAdjustment[]
-  auditLogs         AuditLog[]
-  invoiceSequences  InvoiceSequence[]
-  notificationLogs  NotificationLog[]
-  salePayments      SalePayment[]
+  settings             BranchSettings?
+  users                User[]
+  medicines            Medicine[]
+  medicineBatches      MedicineBatch[]
+  customers            Customer[]
+  suppliers            Supplier[]
+  sales                Sale[]
+  purchases            Purchase[]
+  saleReturns          SaleReturn[]
+  banks                Bank[]
+  racks                Rack[]
+  accounts             Account[]
+  accountReports       AccountReport[]
+  closings             Closing[]
+  loginHistory         LoginHistory[]
+  doctors              Doctor[]
+  hospitals            Hospital[]
+  emergencyContacts    EmergencyContact[]
+  subscriptions        BranchSubscription[]
+  paymentRecords       PaymentRecord[]
+  referralsMade        Referral[]            @relation("ReferrerBranch")
+  referralsReceived    Referral[]            @relation("RefereeBranch")
+  stockAdjustments     StockAdjustment[]
+  auditLogs            AuditLog[]
+  invoiceSequences     InvoiceSequence[]
+  notificationLogs     NotificationLog[]
+  salePayments         SalePayment[]
+  expenses             Expense[]
+  purchaseOrders       PurchaseOrder[]
+  pendingSales         PendingSale[]
+  cashShifts           CashShift[]
+  businessDays         BusinessDay[]
+  employeeProfiles     EmployeeProfile[]
+  attendances          Attendance[]
+  salaryAdvances       SalaryAdvance[]
+  payAdjustments       PayAdjustment[]
+  payslips             Payslip[]
+  insights             Insight[]
+  loyaltyEntries       LoyaltyEntry[]
+  refillReminders      RefillReminder[]
+  messageLogs          MessageLog[]
+  supplierProducts     SupplierProduct[]
+  billScans            BillScan[]
+  subscriptionPayments SubscriptionPayment[]
+  assistantLogs        AssistantLog[]
+  organization         Organization?         @relation(fields: [organizationId], references: [id])
+  stockMovements       StockMovement[]
+  transfersOut         StockTransfer[]       @relation("TransferFrom")
+  transfersIn          StockTransfer[]       @relation("TransferTo")
+  stockCounts          StockCount[]
 
   @@map("branches")
 }
 
 model BranchSettings {
-  id          String   @id @default(cuid())
-  branchId    String   @unique
+  id          String  @id @default(cuid())
+  branchId    String  @unique
   siteName    String
   siteTitle   String?
   logo        String?
@@ -158,44 +247,65 @@ model BranchSettings {
   contact     String?
   email       String?
   address     String?
-  currency    String   @default("INR")
-  symbol      String   @default("₹")
+  currency    String  @default("INR")
+  symbol      String  @default("₹")
 
   // GST settings
-  enableGst   Boolean  @default(false)
-  gstType     GstType  @default(NONE)
-  gstNumber   String?
-  gstLabel    String?  // e.g. "GST 18%"
+  enableGst Boolean @default(false)
+  gstType   GstType @default(NONE)
+  gstNumber String?
+  gstLabel  String? // e.g. "GST 18%"
 
   // Notification settings
-  notifyLowStock      Boolean @default(true)
-  notifyExpiry        Boolean @default(true)
-  notifyExpirySoon    Boolean @default(true)
-  lowStockThreshold   Int     @default(10)
-  expiryAlertDays     Int     @default(30)
-  notifyEmail         String?
+  notifyLowStock    Boolean @default(true)
+  notifyExpiry      Boolean @default(true)
+  notifyExpirySoon  Boolean @default(true)
+  lowStockThreshold Int     @default(10)
+  expiryAlertDays   Int     @default(30)
+  notifyEmail       String?
 
   // Receipt / Bill print settings
-  receiptPaperSize      String  @default("80mm")
-  receiptShowLogo       Boolean @default(true)
-  receiptShowAddress    Boolean @default(true)
-  receiptShowContact    Boolean @default(true)
-  receiptShowEmail      Boolean @default(false)
-  receiptShowMRP        Boolean @default(true)
-  receiptShowDiscount   Boolean @default(true)
-  receiptShowTax        Boolean @default(false)
+  receiptPaperSize      String    @default("80mm")
+  receiptShowLogo       Boolean   @default(true)
+  receiptShowAddress    Boolean   @default(true)
+  receiptShowContact    Boolean   @default(true)
+  receiptShowEmail      Boolean   @default(false)
+  receiptShowMRP        Boolean   @default(true)
+  receiptShowDiscount   Boolean   @default(true)
+  receiptShowTax        Boolean   @default(false)
   receiptTaxLabel       String?
-  receiptShowPatient    Boolean @default(false)
-  receiptShowDoctor     Boolean @default(false)
+  receiptShowPatient    Boolean   @default(false)
+  receiptShowDoctor     Boolean   @default(false)
   receiptHeaderText     String?
-  receiptFooterText     String  @default("Thank you for your purchase!")
-  receiptShowSignature  Boolean @default(false)
-  receiptSignatureLabel String  @default("Authorised Signatory")
-  receiptCopies         Int     @default(1)
-  receiptShowGst        Boolean @default(false)
-  receiptShowHsn        Boolean @default(false)
-  receiptShowBatchNo    Boolean @default(true)
-  receiptShowExpiry     Boolean @default(true)
+  receiptFooterText     String    @default("Thank you for your purchase!")
+  receiptShowSignature  Boolean   @default(false)
+  receiptSignatureLabel String    @default("Authorised Signatory")
+  receiptCopies         Int       @default(1)
+  receiptShowGst        Boolean   @default(false)
+  receiptShowHsn        Boolean   @default(false)
+  receiptShowBatchNo    Boolean   @default(true)
+  receiptShowExpiry     Boolean   @default(true)
+  /// Highest discount % a salesman may give (null = no cap)
+  maxDiscountPercent    Decimal?  @db.Decimal(5, 2)
+  /// Block Schedule H/H1/X/narcotic sales without prescription details
+  requirePrescription   Boolean   @default(true)
+  /// Purchase planning: spend cap per plan and days of extra stock to hold
+  purchaseBudget        Decimal?  @db.Decimal(12, 2)
+  safetyStockDays       Int       @default(7)
+  coverDays             Int       @default(30)
+  /// Loyalty (off until the pharmacy sets its own rules)
+  loyaltyEnabled        Boolean   @default(false)
+  loyaltyEarnPer100     Decimal   @default(1) @db.Decimal(6, 2)
+  loyaltyPointValue     Decimal   @default(1) @db.Decimal(6, 2)
+  loyaltyMinRedeem      Int       @default(100)
+  /// At most this many reminder messages per customer per 7 days
+  reminderMaxPerWeek    Int       @default(1)
+  /// Automatic discount slabs by product category (Ethical/Branded, Generic, General)
+  autoDiscountEnabled   Boolean   @default(false)
+  /// { BRANDED: [{ from, to, percent, roundTo? }], GENERIC: [...], GENERAL: [...] }; null = built-in defaults
+  discountSlabs         Json?
+  /// Set when the first-run setup wizard is finished
+  onboardedAt           DateTime?
 
   branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
 
@@ -207,11 +317,11 @@ model BranchSettings {
 // ─────────────────────────────────────────────
 
 model InvoiceSequence {
-  id         String @id @default(cuid())
-  branchId   String
-  prefix     String // e.g. "INV", "PUR", "RET"
-  year       String // e.g. "2025-26"
-  lastSeq    Int    @default(0)
+  id       String @id @default(cuid())
+  branchId String
+  prefix   String // e.g. "INV", "PUR", "RET"
+  year     String // e.g. "2025-26"
+  lastSeq  Int    @default(0)
 
   branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
 
@@ -224,31 +334,44 @@ model InvoiceSequence {
 // ─────────────────────────────────────────────
 
 model User {
-  id        String   @id @default(cuid())
-  empId     String
-  name      String
-  email     String   @unique
-  password  String
-  role      UserRole @default(SALESMAN)
-  contact   String?
-  address   String?
-  image     String?
-  details   String?
-  status    Boolean  @default(true)
-  branchId  String?
-  lastIp    String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id                String    @id @default(cuid())
+  empId             String
+  name              String
+  email             String    @unique
+  password          String
+  role              UserRole  @default(SALESMAN)
+  contact           String?
+  address           String?
+  image             String?
+  details           String?
+  status            Boolean   @default(true)
+  branchId          String?
+  lastIp            String?
+  resetTokenHash    String?
+  resetTokenExpires DateTime?
+  /// UI language: en, te, hi
+  language          String    @default("en")
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
-  branch         Branch?        @relation(fields: [branchId], references: [id])
-  sales          Sale[]
-  purchases      Purchase[]
-  closings       Closing[]
-  accountReports AccountReport[]
-  loginHistory   LoginHistory[]
-  refreshTokens  RefreshToken[]
-  stockAdjustments StockAdjustment[]
-  salePayments   SalePayment[]
+  branch                Branch?           @relation(fields: [branchId], references: [id])
+  sales                 Sale[]
+  purchases             Purchase[]
+  closings              Closing[]
+  accountReports        AccountReport[]
+  loginHistory          LoginHistory[]
+  refreshTokens         RefreshToken[]
+  stockAdjustments      StockAdjustment[]
+  salePayments          SalePayment[]
+  expenses              Expense[]
+  purchaseOrders        PurchaseOrder[]
+  pendingSalesCreated   PendingSale[]     @relation("PendingSaleCreatedBy")
+  pendingSalesConfirmed PendingSale[]     @relation("PendingSaleConfirmedBy")
+  employeeProfile       EmployeeProfile?
+  attendances           Attendance[]
+  salaryAdvances        SalaryAdvance[]
+  payAdjustments        PayAdjustment[]
+  payslips              Payslip[]
 
   @@index([branchId])
   @@map("users")
@@ -272,7 +395,7 @@ model RefreshToken {
 // ─────────────────────────────────────────────
 
 model Rack {
-  id       String @id @default(cuid())
+  id       String  @id @default(cuid())
   branchId String
   rowName  String
   colName  String?
@@ -284,49 +407,73 @@ model Rack {
 }
 
 model Medicine {
-  id             String    @id @default(cuid())
-  productId      String
-  branchId       String
-  supplierId     String?
-  rackId         String?
-  batchNo        String?   // current/primary batch (display only — true tracking in MedicineBatch)
-  productName    String
-  genericName    String?
-  strength       String?
-  form           String?
-  boxSize        Int?
-  tradePrice     Decimal   @db.Decimal(12, 2)
-  mrp            Decimal   @db.Decimal(12, 2)
-  boxPrice       Decimal?  @db.Decimal(12, 2)
-  productDetails String?
-  sideEffect     String?
-  expireDate     DateTime? // current/primary batch expiry (display only)
-  instock        Int       @default(0)
-  wDiscount      Decimal?  @db.Decimal(5, 2)
-  productImage   String?
-  shortStock     Int       @default(10)
-  favourite      Boolean   @default(false)
-  discount       Decimal?  @db.Decimal(5, 2)
-  saleQty        Int       @default(0)
+  id              String       @id @default(cuid())
+  productId       String
+  branchId        String
+  supplierId      String?
+  rackId          String?
+  batchNo         String? // current/primary batch (display only — true tracking in MedicineBatch)
+  productName     String
+  /// Manufacturer barcode (EAN/UPC) printed on the pack
+  barcode         String?
+  genericName     String?
+  strength        String?
+  form            String?
+  boxSize         Int?
+  /// Pack as the supplier bills it ("10s", "15S", "10ml", "60ML"); stock is counted in these packs
+  packSize        String?
+  tradePrice      Decimal      @db.Decimal(12, 2)
+  mrp             Decimal      @db.Decimal(12, 2)
+  boxPrice        Decimal?     @db.Decimal(12, 2)
+  productDetails  String?
+  sideEffect      String?
+  expireDate      DateTime? // current/primary batch expiry (display only)
+  instock         Int          @default(0)
+  wDiscount       Decimal?     @db.Decimal(5, 2)
+  productImage    String?
+  shortStock      Int          @default(10)
+  favourite       Boolean      @default(false)
+  discount        Decimal?     @db.Decimal(5, 2)
+  saleQty         Int          @default(0)
   // GST / India compliance
-  hsnCode        String?
-  gstRate        Decimal?  @db.Decimal(5, 2)  // e.g. 12.00 for 12%
-  manufacturer   String?
-  category       String?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  hsnCode         String?
+  gstRate         Decimal?     @db.Decimal(5, 2) // e.g. 12.00 for 12%
+  manufacturer    String?
+  category        String?
+  schedule        DrugSchedule @default(OTC)
+  isActive        Boolean      @default(true)
+  reorderLevel    Int?
+  reorderQty      Int?
+  /// Smallest quantity the supplier sells (purchase plans round up to it)
+  minOrderQty     Int?
+  /// Universal salt + strength (shared by all pharmacies); brands with the same one are substitutes
+  compositionId   String?
+  /// The platform Product Master entry this medicine was added from
+  masterProductId String?
+  /// Generic vs branded (innovator) — margins usually differ
+  productType     ProductType?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
 
-  branch                Branch                @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  supplier              Supplier?             @relation(fields: [supplierId], references: [id])
-  rack                  Rack?                 @relation(fields: [rackId], references: [id])
+  branch                Branch                 @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  supplier              Supplier?              @relation(fields: [supplierId], references: [id])
+  purchaseOrderItems    PurchaseOrderItem[]
+  pendingSaleItems      PendingSaleItem[]
+  rack                  Rack?                  @relation(fields: [rackId], references: [id])
   saleDetails           SaleDetail[]
   purchaseHistories     PurchaseHistory[]
   saleReturnDetails     SaleReturnDetail[]
   purchaseReturnDetails PurchaseReturnDetail[]
   batches               MedicineBatch[]
   stockAdjustments      StockAdjustment[]
+  stockMovements        StockMovement[]
+  composition           Composition?           @relation(fields: [compositionId], references: [id])
+  masterProduct         MasterProduct?         @relation(fields: [masterProductId], references: [id])
 
   @@index([branchId])
+  @@index([branchId, compositionId])
+  @@index([branchId, masterProductId])
+  @@index([branchId, barcode])
   @@index([branchId, expireDate])
   @@index([branchId, instock])
   @@index([branchId, productName])
@@ -338,24 +485,29 @@ model Medicine {
 // ─────────────────────────────────────────────
 
 model MedicineBatch {
-  id            String    @id @default(cuid())
-  medicineId    String
-  branchId      String
-  purchaseId    String?
-  batchNo       String
+  id                String      @id @default(cuid())
+  medicineId        String
+  branchId          String
+  purchaseId        String?
+  batchNo           String
   manufacturingDate DateTime?
-  expiryDate    DateTime
-  qty           Int       @default(0)      // remaining qty in this batch
-  purchasePrice Decimal   @db.Decimal(12, 2)
-  mrp           Decimal   @db.Decimal(12, 2)
-  isActive      Boolean   @default(true)  // false when qty = 0
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  expiryDate        DateTime
+  qty               Int         @default(0) // remaining qty in this batch
+  purchasePrice     Decimal     @db.Decimal(12, 2)
+  mrp               Decimal     @db.Decimal(12, 2)
+  isActive          Boolean     @default(true) // false when qty = 0
+  /// Quarantined / recalled / awaiting supplier return stock is never sold
+  status            BatchStatus @default(ACTIVE)
+  statusReason      String?
+  statusChangedAt   DateTime?
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
 
-  medicine  Medicine  @relation(fields: [medicineId], references: [id], onDelete: Cascade)
-  branch    Branch    @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  purchase  Purchase? @relation(fields: [purchaseId], references: [id])
+  medicine    Medicine        @relation(fields: [medicineId], references: [id], onDelete: Cascade)
+  branch      Branch          @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  purchase    Purchase?       @relation(fields: [purchaseId], references: [id])
   saleDetails SaleDetail[]
+  movements   StockMovement[]
 
   @@index([medicineId, branchId])
   @@index([branchId, expiryDate])
@@ -394,27 +546,36 @@ model StockAdjustment {
 // ─────────────────────────────────────────────
 
 model Customer {
-  id              String       @id @default(cuid())
-  customerId      String
-  branchId        String
-  name            String
-  pharmacyName    String?
-  email           String?
-  type            CustomerType @default(REGULAR)
-  barcode         String?
-  contact         String?
-  address         String?
-  note            String?
-  image           String?
-  regularDiscount Decimal?     @db.Decimal(5, 2)
-  targetAmount    Decimal?     @db.Decimal(12, 2)
-  targetDiscount  Decimal?     @db.Decimal(5, 2)
-  createdAt       DateTime     @default(now())
-  updatedAt       DateTime     @updatedAt
+  id               String       @id @default(cuid())
+  customerId       String
+  branchId         String
+  name             String
+  pharmacyName     String?
+  email            String?
+  type             CustomerType @default(REGULAR)
+  barcode          String?
+  contact          String?
+  address          String?
+  note             String?
+  image            String?
+  regularDiscount  Decimal?     @db.Decimal(5, 2)
+  targetAmount     Decimal?     @db.Decimal(12, 2)
+  targetDiscount   Decimal?     @db.Decimal(5, 2)
+  gstNumber        String?
+  stateCode        String?
+  /// Communication consent — nothing is sent on a channel without its opt-in
+  whatsappOptIn    Boolean      @default(false)
+  smsOptIn         Boolean      @default(false)
+  marketingOptIn   Boolean      @default(false)
+  consentUpdatedAt DateTime?
+  consentSource    String?
+  loyaltyPoints    Int          @default(0)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
 
-  branch  Branch          @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  sales   Sale[]
-  ledger  CustomerLedger?
+  branch       Branch          @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  sales        Sale[]
+  ledger       CustomerLedger?
   salePayments SalePayment[]
 
   @@index([branchId])
@@ -424,9 +585,9 @@ model Customer {
 model CustomerLedger {
   id           String  @id @default(cuid())
   customerId   String  @unique
-  totalBalance Decimal @db.Decimal(12, 2) @default(0)
-  totalPaid    Decimal @db.Decimal(12, 2) @default(0)
-  totalDue     Decimal @db.Decimal(12, 2) @default(0)
+  totalBalance Decimal @default(0) @db.Decimal(12, 2)
+  totalPaid    Decimal @default(0) @db.Decimal(12, 2)
+  totalDue     Decimal @default(0) @db.Decimal(12, 2)
 
   customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
 
@@ -441,7 +602,7 @@ model SalePayment {
   id          String          @id @default(cuid())
   branchId    String
   customerId  String
-  saleId      String?         // optional — payment against specific sale
+  saleId      String? // optional — payment against specific sale
   amount      Decimal         @db.Decimal(12, 2)
   mode        SalePaymentMode @default(CASH)
   reference   String?
@@ -450,10 +611,10 @@ model SalePayment {
   collectedAt DateTime        @default(now())
   createdAt   DateTime        @default(now())
 
-  branch    Branch    @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  customer  Customer  @relation(fields: [customerId], references: [id])
-  sale      Sale?     @relation(fields: [saleId], references: [id])
-  collector User      @relation(fields: [collectedBy], references: [id])
+  branch    Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  customer  Customer @relation(fields: [customerId], references: [id])
+  sale      Sale?    @relation(fields: [saleId], references: [id])
+  collector User     @relation(fields: [collectedBy], references: [id])
 
   @@index([branchId, customerId])
   @@index([branchId, createdAt])
@@ -465,26 +626,33 @@ model SalePayment {
 // ─────────────────────────────────────────────
 
 model Supplier {
-  id         String   @id @default(cuid())
-  supplierId String
-  branchId   String
-  name       String
-  email      String?
-  note       String?
-  phone      String?
-  address    String?
-  image      String?
-  gstNumber  String?
-  status     Boolean  @default(true)
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id               String   @id @default(cuid())
+  supplierId       String
+  branchId         String
+  name             String
+  email            String?
+  note             String?
+  phone            String?
+  address          String?
+  image            String?
+  gstNumber        String?
+  status           Boolean  @default(true)
+  /// Days after expiry within which this supplier takes expired stock back (null = not known)
+  returnPolicyDays Int?
+  /// Usual days from order to delivery, used by purchase planning
+  leadTimeDays     Int?
+  /// What this supplier deals in; their medicines without a type of their own use it for discount slabs
+  productType      ProductType?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
-  branch    Branch           @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  medicines Medicine[]
-  purchases Purchase[]
-  ledger    SupplierLedger?
-  accounts  SupplierAccount[]
-  payments  SupplierPayment[]
+  branch         Branch            @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  medicines      Medicine[]
+  purchases      Purchase[]
+  ledger         SupplierLedger?
+  accounts       SupplierAccount[]
+  payments       SupplierPayment[]
+  purchaseOrders PurchaseOrder[]
 
   @@index([branchId])
   @@map("suppliers")
@@ -493,9 +661,9 @@ model Supplier {
 model SupplierLedger {
   id          String  @id @default(cuid())
   supplierId  String  @unique
-  totalAmount Decimal @db.Decimal(12, 2) @default(0)
-  totalPaid   Decimal @db.Decimal(12, 2) @default(0)
-  totalDue    Decimal @db.Decimal(12, 2) @default(0)
+  totalAmount Decimal @default(0) @db.Decimal(12, 2)
+  totalPaid   Decimal @default(0) @db.Decimal(12, 2)
+  totalDue    Decimal @default(0) @db.Decimal(12, 2)
 
   supplier Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
 
@@ -507,40 +675,77 @@ model SupplierLedger {
 // ─────────────────────────────────────────────
 
 model Sale {
-  id            String          @id @default(cuid())
-  saleId        String
-  branchId      String
-  customerId    String?
-  invoiceNo     String
-  totalDiscount Decimal         @db.Decimal(12, 2) @default(0)
-  taxableAmount Decimal         @db.Decimal(12, 2) @default(0)
-  cgstAmount    Decimal         @db.Decimal(12, 2) @default(0)
-  sgstAmount    Decimal         @db.Decimal(12, 2) @default(0)
-  igstAmount    Decimal         @db.Decimal(12, 2) @default(0)
-  totalAmount   Decimal         @db.Decimal(12, 2)
-  paidAmount    Decimal         @db.Decimal(12, 2)
-  dueAmount     Decimal         @db.Decimal(12, 2) @default(0)
-  payStatus     PayStatus       @default(PAID)
-  paymentMode   SalePaymentMode @default(CASH)
-  counter       String?
-  entryId       String?
-  monthYear     String?
-  salesTime     String?
-  notes         String?
-  createdAt     DateTime        @default(now())
-  updatedAt     DateTime        @updatedAt
+  id               String          @id @default(cuid())
+  saleId           String
+  branchId         String
+  customerId       String?
+  invoiceNo        String
+  totalDiscount    Decimal         @default(0) @db.Decimal(12, 2)
+  taxableAmount    Decimal         @default(0) @db.Decimal(12, 2)
+  cgstAmount       Decimal         @default(0) @db.Decimal(12, 2)
+  sgstAmount       Decimal         @default(0) @db.Decimal(12, 2)
+  igstAmount       Decimal         @default(0) @db.Decimal(12, 2)
+  totalAmount      Decimal         @db.Decimal(12, 2)
+  paidAmount       Decimal         @db.Decimal(12, 2)
+  /// Money taken at the counter when billed. paidAmount also grows with later credit
+  /// collections (SalePayment) and shrinks with refunds, so cash books use this instead.
+  paidAtSale       Decimal         @default(0) @db.Decimal(12, 2)
+  dueAmount        Decimal         @default(0) @db.Decimal(12, 2)
+  payStatus        PayStatus       @default(PAID)
+  paymentMode      SalePaymentMode @default(CASH)
+  counter          String?
+  entryId          String?
+  monthYear        String?
+  salesTime        String?
+  notes            String?
+  // Prescription register (Schedule H/H1/X)
+  patientName      String?
+  patientAge       String?
+  patientContact   String?
+  doctorId         String?
+  doctorName       String?
+  /// Prescriber address — required in the Schedule H1 register (Rule 65(3)(h))
+  doctorAddress    String?
+  prescriptionNo   String?
+  prescriptionDate DateTime?
+  // Cancellation (void) — stock and ledger are reversed, the invoice number is kept
+  status           SaleStatus      @default(COMPLETED)
+  cancelledAt      DateTime?
+  cancelledById    String?
+  cancelReason     String?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
 
-  branch   Branch       @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  customer Customer?    @relation(fields: [customerId], references: [id])
-  user     User?        @relation(fields: [entryId], references: [id])
-  details  SaleDetail[]
-  returns  SaleReturn[]
-  payments SalePayment[]
+  branch      Branch        @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  customer    Customer?     @relation(fields: [customerId], references: [id])
+  doctor      Doctor?       @relation(fields: [doctorId], references: [id])
+  user        User?         @relation(fields: [entryId], references: [id])
+  details     SaleDetail[]
+  returns     SaleReturn[]
+  payments    SalePayment[]
+  /// How the money taken at the counter was paid, when split across modes (paymentMode = MIXED)
+  tenders     SaleTender[]
+  pendingSale PendingSale?
 
   @@index([branchId, createdAt])
   @@index([branchId, payStatus])
   @@index([branchId, customerId])
   @@map("sales")
+}
+
+/// One part of a split payment at the counter, e.g. ₹500 cash + ₹500 UPI
+model SaleTender {
+  id        String          @id @default(cuid())
+  saleId    String
+  mode      SalePaymentMode
+  amount    Decimal         @db.Decimal(12, 2)
+  /// UPI transaction id, card slip no., cheque no.
+  reference String?
+
+  sale Sale @relation(fields: [saleId], references: [id], onDelete: Cascade)
+
+  @@index([saleId])
+  @@map("sale_tenders")
 }
 
 model SaleDetail {
@@ -578,8 +783,11 @@ model SaleReturn {
   saleId         String
   invoiceNo      String
   returnDate     DateTime
-  totalDeduction Decimal  @db.Decimal(12, 2) @default(0)
+  totalDeduction Decimal  @default(0) @db.Decimal(12, 2)
   totalAmount    Decimal  @db.Decimal(12, 2)
+  /// Money actually paid back (the rest of the credit note settled the invoice's due)
+  refundAmount   Decimal? @db.Decimal(12, 2)
+  refundMode     String?
   entryId        String?
   counter        String?
   createdAt      DateTime @default(now())
@@ -598,7 +806,7 @@ model SaleReturnDetail {
   medicineId String
   qty        Int
   total      Decimal  @db.Decimal(12, 2)
-  deduction  Decimal  @db.Decimal(12, 2) @default(0)
+  deduction  Decimal  @default(0) @db.Decimal(12, 2)
   date       DateTime
 
   saleReturn SaleReturn @relation(fields: [returnId], references: [id], onDelete: Cascade)
@@ -619,9 +827,13 @@ model Purchase {
   invoiceNo     String
   purchaseDate  DateTime
   details       String?
-  totalDiscount Decimal  @db.Decimal(12, 2) @default(0)
-  cgstAmount    Decimal  @db.Decimal(12, 2) @default(0)
-  sgstAmount    Decimal  @db.Decimal(12, 2) @default(0)
+  totalDiscount Decimal  @default(0) @db.Decimal(12, 2)
+  /// Discount on the whole invoice value ("Less Disc"), before GST; shared over the lines by value
+  billDiscount  Decimal  @default(0) @db.Decimal(12, 2)
+  /// Round off printed on the bill (+/−), so the grand total matches the supplier's net amount
+  roundOff      Decimal  @default(0) @db.Decimal(12, 2)
+  cgstAmount    Decimal  @default(0) @db.Decimal(12, 2)
+  sgstAmount    Decimal  @default(0) @db.Decimal(12, 2)
   grandTotal    Decimal  @db.Decimal(12, 2)
   entryId       String?
   createdAt     DateTime @default(now())
@@ -646,9 +858,14 @@ model PurchaseHistory {
   medicineId    String
   supplierId    String
   batchId       String?
-  qty           Int
+  /// Billed packs as printed — may be a half pack ("4.5"); billed + free is always whole packs
+  qty           Float
+  /// Free / scheme packs received with this line (added to stock, not charged)
+  freeQty       Float     @default(0)
   supplierPrice Decimal   @db.Decimal(12, 2)
   discount      Decimal?  @db.Decimal(5, 2)
+  /// This line's share of the invoice discount (GST is on the value after it)
+  billDiscount  Decimal   @default(0) @db.Decimal(12, 2)
   expireDate    DateTime?
   batchNo       String?
   hsnCode       String?
@@ -672,7 +889,7 @@ model PurchaseReturn {
   supplierId     String
   invoiceNo      String
   returnDate     DateTime
-  totalDeduction Decimal  @db.Decimal(12, 2) @default(0)
+  totalDeduction Decimal  @default(0) @db.Decimal(12, 2)
   createdAt      DateTime @default(now())
 
   purchase Purchase               @relation(fields: [purchaseId], references: [id])
@@ -705,12 +922,12 @@ model SupplierAccount {
   supplierId  String
   purchaseId  String   @unique
   totalAmount Decimal  @db.Decimal(12, 2)
-  paidAmount  Decimal  @db.Decimal(12, 2) @default(0)
+  paidAmount  Decimal  @default(0) @db.Decimal(12, 2)
   dueAmount   Decimal  @db.Decimal(12, 2)
   date        DateTime
 
-  supplier Supplier        @relation(fields: [supplierId], references: [id])
-  purchase Purchase        @relation(fields: [purchaseId], references: [id])
+  supplier Supplier          @relation(fields: [supplierId], references: [id])
+  purchase Purchase          @relation(fields: [purchaseId], references: [id])
   payments SupplierPayment[]
 
   @@map("supplier_accounts")
@@ -750,9 +967,9 @@ model Bank {
   bankBranch    String?
   signature     String?
 
-  branch          Branch          @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  branch           Branch            @relation(fields: [branchId], references: [id], onDelete: Cascade)
   supplierPayments SupplierPayment[]
-  accountReports  AccountReport[]
+  accountReports   AccountReport[]
 
   @@map("banks")
 }
@@ -760,9 +977,9 @@ model Bank {
 model Account {
   id       String  @id @default(cuid())
   branchId String  @unique
-  amount   Decimal @db.Decimal(12, 2) @default(0)
-  due      Decimal @db.Decimal(12, 2) @default(0)
-  paid     Decimal @db.Decimal(12, 2) @default(0)
+  amount   Decimal @default(0) @db.Decimal(12, 2)
+  due      Decimal @default(0) @db.Decimal(12, 2)
+  paid     Decimal @default(0) @db.Decimal(12, 2)
 
   branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
 
@@ -770,7 +987,7 @@ model Account {
 }
 
 model AccountReport {
-  id              String      @id @default(cuid())
+  id              String    @id @default(cuid())
   branchId        String
   transactionType String
   transactionName String
@@ -779,9 +996,9 @@ model AccountReport {
   cheque          String?
   issueDate       DateTime?
   bankId          String?
-  amount          Decimal     @db.Decimal(12, 2)
+  amount          Decimal   @db.Decimal(12, 2)
   entryId         String?
-  createdAt       DateTime    @default(now())
+  createdAt       DateTime  @default(now())
 
   branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
   user   User?  @relation(fields: [entryId], references: [id])
@@ -795,12 +1012,12 @@ model Closing {
   id             String   @id @default(cuid())
   branchId       String
   date           DateTime
-  openingBalance Decimal  @db.Decimal(12, 2) @default(0)
-  cashIn         Decimal  @db.Decimal(12, 2) @default(0)
-  cashOut        Decimal  @db.Decimal(12, 2) @default(0)
-  cashInHand     Decimal  @db.Decimal(12, 2) @default(0)
-  closingBalance Decimal  @db.Decimal(12, 2) @default(0)
-  adjustment     Decimal  @db.Decimal(12, 2) @default(0)
+  openingBalance Decimal  @default(0) @db.Decimal(12, 2)
+  cashIn         Decimal  @default(0) @db.Decimal(12, 2)
+  cashOut        Decimal  @default(0) @db.Decimal(12, 2)
+  cashInHand     Decimal  @default(0) @db.Decimal(12, 2)
+  closingBalance Decimal  @default(0) @db.Decimal(12, 2)
+  adjustment     Decimal  @default(0) @db.Decimal(12, 2)
   entryId        String?
   createdAt      DateTime @default(now())
 
@@ -843,17 +1060,17 @@ model AuditLog {
 // ─────────────────────────────────────────────
 
 model NotificationLog {
-  id        String              @id @default(cuid())
-  branchId  String
-  channel   NotificationChannel @default(IN_APP)
-  type      String              // EXPIRY_ALERT | LOW_STOCK | SUBSCRIPTION_EXPIRY | PAYMENT_DUE
-  title     String
-  message   String
-  entityId  String?
+  id         String              @id @default(cuid())
+  branchId   String
+  channel    NotificationChannel @default(IN_APP)
+  type       String // EXPIRY_ALERT | LOW_STOCK | SUBSCRIPTION_EXPIRY | PAYMENT_DUE
+  title      String
+  message    String
+  entityId   String?
   entityType String?
-  isRead    Boolean             @default(false)
-  sentAt    DateTime            @default(now())
-  readAt    DateTime?
+  isRead     Boolean             @default(false)
+  sentAt     DateTime            @default(now())
+  readAt     DateTime?
 
   branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
 
@@ -889,14 +1106,16 @@ model LoginHistory {
 // ─────────────────────────────────────────────
 
 model Doctor {
-  id       String  @id @default(cuid())
-  branchId String
-  name     String
-  address  String?
-  contact  String?
-  email    String?
+  id             String  @id @default(cuid())
+  branchId       String
+  name           String
+  address        String?
+  contact        String?
+  email          String?
+  registrationNo String?
 
   branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  sales  Sale[]
 
   @@map("doctors")
 }
@@ -934,20 +1153,22 @@ model EmergencyContact {
 // ─────────────────────────────────────────────
 
 model SubscriptionPlan {
-  id            String   @id @default(cuid())
-  name          String
-  description   String?
-  monthlyPrice  Decimal  @db.Decimal(12, 2)
-  yearlyPrice   Decimal  @db.Decimal(12, 2)
-  amcCharge     Decimal  @db.Decimal(12, 2) @default(0)
-  otcCharge     Decimal  @db.Decimal(12, 2) @default(0)
-  maxUsers      Int?
-  maxMedicines  Int?
-  features      Json?
-  isActive      Boolean  @default(true)
-  sortOrder     Int      @default(0)
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  id           String   @id @default(cuid())
+  name         String
+  description  String?
+  monthlyPrice Decimal  @db.Decimal(12, 2)
+  yearlyPrice  Decimal  @db.Decimal(12, 2)
+  amcCharge    Decimal  @default(0) @db.Decimal(12, 2)
+  otcCharge    Decimal  @default(0) @db.Decimal(12, 2)
+  maxUsers     Int?
+  maxMedicines Int?
+  features     Json?
+  /// Feature keys this plan unlocks (see utils/entitlements.ts). null = everything (plans made before entitlements)
+  entitlements Json?
+  isActive     Boolean  @default(true)
+  sortOrder    Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   subscriptions BranchSubscription[]
 
@@ -964,9 +1185,9 @@ model BranchSubscription {
   endDate         DateTime
   gracePeriodDays Int                @default(7)
   pricePaid       Decimal            @db.Decimal(12, 2)
-  otcPaid         Decimal            @db.Decimal(12, 2) @default(0)
-  amcPaid         Decimal            @db.Decimal(12, 2) @default(0)
-  discountApplied Decimal            @db.Decimal(12, 2) @default(0)
+  otcPaid         Decimal            @default(0) @db.Decimal(12, 2)
+  amcPaid         Decimal            @default(0) @db.Decimal(12, 2)
+  discountApplied Decimal            @default(0) @db.Decimal(12, 2)
   referralId      String?
   notes           String?
   renewedById     String?
@@ -984,17 +1205,17 @@ model BranchSubscription {
 }
 
 model PaymentRecord {
-  id             String      @id @default(cuid())
+  id             String   @id @default(cuid())
   branchId       String
   subscriptionId String
-  amount         Decimal     @db.Decimal(12, 2)
-  method         String      @default("CASH")
+  amount         Decimal  @db.Decimal(12, 2)
+  method         String   @default("CASH")
   reference      String?
   bankName       String?
-  paidAt         DateTime    @default(now())
+  paidAt         DateTime @default(now())
   notes          String?
   recordedById   String?
-  createdAt      DateTime    @default(now())
+  createdAt      DateTime @default(now())
 
   branch       Branch             @relation(fields: [branchId], references: [id])
   subscription BranchSubscription @relation(fields: [subscriptionId], references: [id])
@@ -1003,22 +1224,811 @@ model PaymentRecord {
 }
 
 model Referral {
-  id               String        @id @default(cuid())
+  id               String         @id @default(cuid())
   referrerBranchId String
   refereeBranchId  String?
   refereeEmail     String?
-  referralCode     String        @unique
+  referralCode     String         @unique
   status           ReferralStatus @default(PENDING)
-  discountAmount   Decimal       @db.Decimal(12, 2) @default(0)
-  discountPercent  Decimal?      @db.Decimal(5, 2)
+  discountAmount   Decimal        @default(0) @db.Decimal(12, 2)
+  discountPercent  Decimal?       @db.Decimal(5, 2)
   expiresAt        DateTime?
   redeemedAt       DateTime?
-  createdAt        DateTime      @default(now())
-  updatedAt        DateTime      @updatedAt
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
 
-  referrerBranch          Branch              @relation("ReferrerBranch", fields: [referrerBranchId], references: [id])
-  refereeBranch           Branch?             @relation("RefereeBranch", fields: [refereeBranchId], references: [id])
+  referrerBranch          Branch               @relation("ReferrerBranch", fields: [referrerBranchId], references: [id])
+  refereeBranch           Branch?              @relation("RefereeBranch", fields: [refereeBranchId], references: [id])
   discountedSubscriptions BranchSubscription[] @relation("ReferralDiscount")
 
   @@map("referrals")
+}
+
+model Expense {
+  id          String   @id @default(cuid())
+  branchId    String
+  category    String
+  amount      Decimal  @db.Decimal(12, 2)
+  mode        String   @default("CASH")
+  date        DateTime
+  description String?
+  reference   String?
+  entryId     String?
+  createdAt   DateTime @default(now())
+
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  user   User?  @relation(fields: [entryId], references: [id])
+
+  @@index([branchId, date])
+  @@map("expenses")
+}
+
+model PurchaseOrder {
+  id           String              @id @default(cuid())
+  branchId     String
+  supplierId   String
+  poNo         String
+  status       PurchaseOrderStatus @default(DRAFT)
+  expectedDate DateTime?
+  notes        String?
+  purchaseId   String?
+  createdById  String?
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  branch    Branch              @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  supplier  Supplier            @relation(fields: [supplierId], references: [id])
+  createdBy User?               @relation(fields: [createdById], references: [id])
+  items     PurchaseOrderItem[]
+
+  @@index([branchId, status])
+  @@map("purchase_orders")
+}
+
+model PurchaseOrderItem {
+  id              String   @id @default(cuid())
+  purchaseOrderId String
+  medicineId      String
+  qty             Int
+  receivedQty     Int      @default(0)
+  estimatedPrice  Decimal? @db.Decimal(12, 2)
+
+  purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  medicine      Medicine      @relation(fields: [medicineId], references: [id])
+
+  @@map("purchase_order_items")
+}
+
+/// Quick sale noted by voice/text at the counter; becomes a real invoice when acknowledged
+model PendingSale {
+  id            String            @id @default(cuid())
+  branchId      String
+  transcript    String
+  status        PendingSaleStatus @default(PENDING)
+  createdById   String
+  confirmedById String?
+  confirmedAt   DateTime?
+  saleId        String?           @unique
+  notes         String?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  branch      Branch            @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  createdBy   User              @relation("PendingSaleCreatedBy", fields: [createdById], references: [id])
+  confirmedBy User?             @relation("PendingSaleConfirmedBy", fields: [confirmedById], references: [id])
+  sale        Sale?             @relation(fields: [saleId], references: [id])
+  items       PendingSaleItem[]
+
+  @@index([branchId, status, createdAt])
+  @@map("pending_sales")
+}
+
+model PendingSaleItem {
+  id            String   @id @default(cuid())
+  pendingSaleId String
+  spokenText    String
+  medicineId    String?
+  qty           Int
+  matchScore    Decimal? @db.Decimal(4, 3)
+
+  pendingSale PendingSale @relation(fields: [pendingSaleId], references: [id], onDelete: Cascade)
+  medicine    Medicine?   @relation(fields: [medicineId], references: [id])
+
+  @@map("pending_sale_items")
+}
+
+/// Group of branches owned by one business
+model Organization {
+  id        String   @id @default(cuid())
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  branches Branch[]
+
+  @@map("organizations")
+}
+
+/// Inventory ledger: one row per stock change, signed qty (+ in, − out)
+model StockMovement {
+  id           String       @id @default(cuid())
+  branchId     String
+  medicineId   String
+  batchId      String?
+  type         MovementType
+  qty          Int
+  /// Medicine.instock right after this movement (null for backfilled opening rows)
+  balanceAfter Int?
+  unitCost     Decimal?     @db.Decimal(12, 2)
+  /// qty × unitCost — negative for stock leaving
+  value        Decimal?     @db.Decimal(14, 2)
+  /// Source document, e.g. Sale / Purchase / SaleReturn / StockAdjustment / StockTransfer / StockCount
+  refType      String?
+  refId        String?
+  refNo        String?
+  reason       String?
+  userId       String?
+  createdAt    DateTime     @default(now())
+
+  branch   Branch         @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  medicine Medicine       @relation(fields: [medicineId], references: [id], onDelete: Cascade)
+  batch    MedicineBatch? @relation(fields: [batchId], references: [id], onDelete: SetNull)
+
+  @@index([branchId, createdAt])
+  @@index([medicineId, createdAt])
+  @@index([branchId, type, createdAt])
+  @@index([refType, refId])
+  @@map("stock_movements")
+}
+
+/// Replay protection for create requests retried by flaky networks / offline sync
+model IdempotencyKey {
+  id        String   @id @default(cuid())
+  userId    String
+  scope     String
+  key       String
+  /// 0 while the first request is still running
+  status    Int      @default(0)
+  response  Json?
+  createdAt DateTime @default(now())
+
+  @@unique([userId, scope, key])
+  @@index([createdAt])
+  @@map("idempotency_keys")
+}
+
+model StockTransfer {
+  id           String         @id @default(cuid())
+  transferNo   String
+  fromBranchId String
+  toBranchId   String
+  status       TransferStatus @default(DISPATCHED)
+  notes        String?
+  createdById  String
+  receivedById String?
+  dispatchedAt DateTime       @default(now())
+  receivedAt   DateTime?
+  cancelledAt  DateTime?
+
+  fromBranch Branch              @relation("TransferFrom", fields: [fromBranchId], references: [id], onDelete: Cascade)
+  toBranch   Branch              @relation("TransferTo", fields: [toBranchId], references: [id], onDelete: Cascade)
+  items      StockTransferItem[]
+
+  @@index([fromBranchId, status])
+  @@index([toBranchId, status])
+  @@map("stock_transfers")
+}
+
+model StockTransferItem {
+  id                 String    @id @default(cuid())
+  transferId         String
+  medicineId         String
+  batchId            String?
+  batchNo            String?
+  expiryDate         DateTime?
+  qty                Int
+  unitCost           Decimal   @db.Decimal(12, 2)
+  mrp                Decimal   @db.Decimal(12, 2)
+  /// Medicine the stock landed on in the receiving branch
+  receivedMedicineId String?
+
+  transfer StockTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+
+  @@index([transferId])
+  @@map("stock_transfer_items")
+}
+
+/// Physical stock count: counted quantities become COUNT movements when posted
+model StockCount {
+  id          String           @id @default(cuid())
+  branchId    String
+  countNo     String
+  status      StockCountStatus @default(OPEN)
+  notes       String?
+  createdById String
+  postedById  String?
+  createdAt   DateTime         @default(now())
+  postedAt    DateTime?
+
+  branch Branch           @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  items  StockCountItem[]
+
+  @@index([branchId, status])
+  @@map("stock_counts")
+}
+
+model StockCountItem {
+  id         String  @id @default(cuid())
+  countId    String
+  medicineId String
+  /// null = the medicine's stock that is not in any batch
+  batchId    String?
+  systemQty  Int
+  countedQty Int?
+  /// Difference applied when posted (counted − system at posting time)
+  variance   Int?
+
+  count StockCount @relation(fields: [countId], references: [id], onDelete: Cascade)
+
+  @@unique([countId, medicineId, batchId])
+  @@map("stock_count_items")
+}
+
+enum ShiftStatus {
+  OPEN
+  CLOSED
+}
+
+/// A cashier's till session: opening float, expected vs counted cash at close
+model CashShift {
+  id                String          @id @default(cuid())
+  branchId          String
+  userId            String
+  status            ShiftStatus     @default(OPEN)
+  openedAt          DateTime        @default(now())
+  openingCash       Decimal         @db.Decimal(12, 2)
+  closedAt          DateTime?
+  /// Computed at close from this cashier's cash transactions during the shift
+  cashSales         Decimal?        @db.Decimal(12, 2)
+  cashCollections   Decimal?        @db.Decimal(12, 2)
+  cashRefunds       Decimal?        @db.Decimal(12, 2)
+  cashExpenses      Decimal?        @db.Decimal(12, 2)
+  expectedCash      Decimal?        @db.Decimal(12, 2)
+  countedCash       Decimal?        @db.Decimal(12, 2)
+  variance          Decimal?        @db.Decimal(12, 2)
+  /// Non-cash takings for reconciliation with the bank / UPI statement
+  upiSales          Decimal?        @db.Decimal(12, 2)
+  cardSales         Decimal?        @db.Decimal(12, 2)
+  notes             String?
+  closedById        String?
+  /// Cash handed over at close to the next cashier or the store manager
+  handoverToId      String?
+  handoverAmount    Decimal?        @db.Decimal(12, 2)
+  handoverStatus    HandoverStatus?
+  /// What the receiver says they actually got; a mismatch marks the handover DISPUTED
+  handoverAckAmount Decimal?        @db.Decimal(12, 2)
+  handoverAckAt     DateTime?
+  handoverAckNotes  String?
+  /// The acknowledged handover this shift's opening cash came from (each handover seeds at most one shift)
+  openedFromShiftId String?         @unique
+
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@index([branchId, openedAt])
+  @@index([userId, status])
+  @@index([handoverToId, handoverStatus])
+  @@map("cash_shifts")
+}
+
+enum HandoverStatus {
+  PENDING
+  ACKNOWLEDGED
+  DISPUTED
+}
+
+enum InsightSeverity {
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum InsightStatus {
+  OPEN
+  REVIEWED
+  RESOLVED
+  DISMISSED
+}
+
+/// Rule-based finding about the business, with the evidence behind it
+model Insight {
+  id             String          @id @default(cuid())
+  branchId       String
+  kind           String
+  severity       InsightSeverity
+  title          String
+  recommendation String
+  evidence       Json
+  /// Same finding on a later run updates this row instead of adding a new one
+  fingerprint    String
+  status         InsightStatus   @default(OPEN)
+  note           String?
+  reviewedById   String?
+  reviewedAt     DateTime?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  lastSeenAt     DateTime        @default(now())
+
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@unique([branchId, fingerprint])
+  @@index([branchId, status, severity])
+  @@map("insights")
+}
+
+/// One question asked of the assistant (question and answer text kept for the audit trail)
+model AssistantLog {
+  id           String   @id @default(cuid())
+  branchId     String
+  userId       String
+  question     String
+  answer       String?
+  toolsUsed    String[]
+  inputTokens  Int?
+  outputTokens Int?
+  error        String?
+  createdAt    DateTime @default(now())
+
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@index([branchId, createdAt])
+  @@map("assistant_logs")
+}
+
+enum LoyaltyType {
+  EARN
+  REDEEM
+  REVERSE
+  ADJUST
+}
+
+model LoyaltyEntry {
+  id         String      @id @default(cuid())
+  branchId   String
+  customerId String
+  saleId     String?
+  type       LoyaltyType
+  /// Signed: + earned, − redeemed or reversed
+  points     Int
+  note       String?
+  userId     String?
+  createdAt  DateTime    @default(now())
+
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@index([customerId, createdAt])
+  @@index([saleId])
+  @@map("loyalty_entries")
+}
+
+/// Opt-in reminder to refill a regular medicine
+model RefillReminder {
+  id             String    @id @default(cuid())
+  branchId       String
+  customerId     String
+  medicineId     String
+  intervalDays   Int
+  nextDueAt      DateTime
+  active         Boolean   @default(true)
+  lastPreparedAt DateTime?
+  createdById    String
+  createdAt      DateTime  @default(now())
+
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@index([branchId, active, nextDueAt])
+  @@map("refill_reminders")
+}
+
+/// Messages prepared for customers. Click-to-WhatsApp messages are PREPARED:
+/// the app opened WhatsApp with the text, but cannot know whether it was sent.
+model MessageLog {
+  id          String   @id @default(cuid())
+  branchId    String
+  customerId  String?
+  channel     String
+  purpose     String
+  status      String   @default("PREPARED")
+  body        String
+  refId       String?
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@index([branchId, createdAt])
+  @@index([customerId, createdAt])
+  @@map("message_logs")
+}
+
+/// How a supplier names/codes one of our medicines (learned from posted bills)
+model SupplierProduct {
+  id           String   @id @default(cuid())
+  branchId     String
+  supplierId   String
+  medicineId   String
+  supplierCode String?
+  /// Name as printed on the supplier's bill, normalised for matching
+  billName     String?
+  lastPrice    Decimal? @db.Decimal(12, 2)
+  updatedAt    DateTime @updatedAt
+  createdAt    DateTime @default(now())
+
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@unique([supplierId, medicineId])
+  @@index([supplierId, billName])
+  @@index([supplierId, supplierCode])
+  @@map("supplier_products")
+}
+
+/// Every supplier bill read by OCR/AI: the file, what was read, warnings, and the purchase it became
+model BillScan {
+  id         String   @id @default(cuid())
+  branchId   String
+  userId     String
+  filePath   String
+  mimeType   String
+  provider   String
+  status     String   @default("READ")
+  result     Json?
+  warnings   Json?
+  error      String?
+  purchaseId String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@index([branchId, createdAt])
+  @@map("bill_scans")
+}
+
+/// Online subscription payment through a gateway (Razorpay). Activation happens
+/// only after the server verifies the gateway's signature.
+model SubscriptionPayment {
+  id             String       @id @default(cuid())
+  branchId       String
+  planId         String
+  interval       PlanInterval
+  baseAmount     Decimal      @db.Decimal(12, 2)
+  gstPercent     Decimal      @db.Decimal(5, 2)
+  gstAmount      Decimal      @db.Decimal(12, 2)
+  total          Decimal      @db.Decimal(12, 2)
+  currency       String       @default("INR")
+  gateway        String       @default("razorpay")
+  orderId        String       @unique
+  paymentId      String?
+  status         String       @default("CREATED")
+  invoiceNo      String?
+  subscriptionId String?
+  createdById    String?
+  rawEvent       Json?
+  createdAt      DateTime     @default(now())
+  paidAt         DateTime?
+
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@index([branchId, createdAt])
+  @@map("subscription_payments")
+}
+
+enum ProductType {
+  GENERIC
+  /// Ethical / branded medicines
+  BRANDED
+  /// General (non-medicine) products: FMCG, surgicals, cosmetics…
+  GENERAL
+}
+
+/// A drug (INN / salt), e.g. Paracetamol, Clavulanic Acid
+model Molecule {
+  id        String   @id @default(cuid())
+  name      String
+  /// Lower-case, letters and digits only — used to avoid duplicates
+  key       String   @unique
+  synonyms  String[]
+  verified  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  parts CompositionPart[]
+
+  @@map("molecules")
+}
+
+/// Salt(s) with strength(s), e.g. "Amoxicillin 500mg + Clavulanic Acid 125mg".
+/// Universal: every pharmacy picks from the same list.
+model Composition {
+  id                String   @id @default(cuid())
+  /// Display text, built from the parts
+  name              String
+  /// Canonical form (molecule keys + normalised strengths, sorted) — one row per real composition
+  key               String   @unique
+  verified          Boolean  @default(false)
+  /// SNOMED CT generic (clinical drug) code from the national drug codes, when known
+  snomedId          String?  @unique
+  createdByBranchId String?
+  createdAt         DateTime @default(now())
+
+  parts          CompositionPart[]
+  medicines      Medicine[]
+  masterProducts MasterProduct[]
+
+  @@index([name])
+  @@map("compositions")
+}
+
+model CompositionPart {
+  id            String @id @default(cuid())
+  compositionId String
+  moleculeId    String
+  /// e.g. "500mg", "125mg", "0.05%"; empty when the strength is not stated
+  strength      String
+  sort          Int    @default(0)
+
+  composition Composition @relation(fields: [compositionId], references: [id], onDelete: Cascade)
+  molecule    Molecule    @relation(fields: [moleculeId], references: [id])
+
+  @@index([moleculeId])
+  @@map("composition_parts")
+}
+
+/// Platform Product Master: brands any pharmacy can add to its own list
+model MasterProduct {
+  id            String       @id @default(cuid())
+  brandName     String
+  compositionId String?
+  form          String?
+  packSize      String?
+  manufacturer  String?
+  productType   ProductType?
+  schedule      DrugSchedule @default(OTC)
+  hsnCode       String?
+  gstRate       Decimal?     @db.Decimal(5, 2)
+  /// Indicative per-unit prices; each pharmacy's own purchases set its real cost
+  mrp           Decimal?     @db.Decimal(12, 2)
+  ptr           Decimal?     @db.Decimal(12, 2)
+  barcode       String?
+  /// SNOMED CT branded-medicine code (Common Drug Codes for India) when imported from it
+  snomedId      String?      @unique
+  /// Where the record came from: manual, import, nrces
+  source        String       @default("manual")
+  isActive      Boolean      @default(true)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  composition Composition? @relation(fields: [compositionId], references: [id])
+  medicines   Medicine[]
+
+  @@index([brandName])
+  @@index([compositionId])
+  @@index([barcode])
+  @@map("master_products")
+}
+
+// ─────────────────────────────────────────────
+// DAY BOOK (day start / day close)
+// ─────────────────────────────────────────────
+
+enum DayStatus {
+  OPEN
+  CLOSED
+}
+
+/// One business day of a branch: opening balance carried from the previous close,
+/// closing balance = opening + money received − refunds − expenses − supplier payments
+model BusinessDay {
+  id             String    @id @default(cuid())
+  branchId       String
+  /// Business date in the app time zone, YYYY-MM-DD
+  date           String
+  status         DayStatus @default(OPEN)
+  openingBalance Decimal   @db.Decimal(12, 2)
+  /// What the previous close handed on; differs from openingBalance when the opener corrected it
+  carriedForward Decimal?  @db.Decimal(12, 2)
+  openedAt       DateTime  @default(now())
+  openedById     String
+  openingNotes   String?
+  closedAt       DateTime?
+  closedById     String?
+  /// Snapshot of the day's money in / out at close (see utils/cashbook.ts)
+  summary        Json?
+  receipts       Decimal?  @db.Decimal(12, 2)
+  refunds        Decimal?  @db.Decimal(12, 2)
+  expenses       Decimal?  @db.Decimal(12, 2)
+  supplierPaid   Decimal?  @db.Decimal(12, 2)
+  closingBalance Decimal?  @db.Decimal(12, 2)
+  /// Balance actually found (cash + bank/UPI for the day) when the closer counted it
+  actualClosing  Decimal?  @db.Decimal(12, 2)
+  variance       Decimal?  @db.Decimal(12, 2)
+  closingNotes   String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@unique([branchId, date])
+  @@index([branchId, status])
+  @@map("business_days")
+}
+
+// ─────────────────────────────────────────────
+// HR & PAYROLL
+// ─────────────────────────────────────────────
+
+/// Salary structure and statutory details of an employee (monthly amounts)
+model EmployeeProfile {
+  id              String   @id @default(cuid())
+  branchId        String
+  userId          String   @unique
+  designation     String?
+  dateOfJoining   String?
+  basicSalary     Decimal  @default(0) @db.Decimal(12, 2)
+  hra             Decimal  @default(0) @db.Decimal(12, 2)
+  otherAllowance  Decimal  @default(0) @db.Decimal(12, 2)
+  /// Employee PF: 12% of earned basic, basic capped at the statutory wage ceiling
+  pfEnabled       Boolean  @default(false)
+  /// Employee ESI: 0.75% of gross while gross is within the ESI wage limit
+  esiEnabled      Boolean  @default(false)
+  /// Fixed monthly professional tax (varies by state)
+  professionalTax Decimal  @default(0) @db.Decimal(12, 2)
+  /// Day of week that is a paid weekly off (0 = Sunday … 6 = Saturday), null = none
+  weeklyOff       Int?     @default(0)
+  bankName        String?
+  bankAccountNo   String?
+  ifsc            String?
+  pan             String?
+  uan             String?
+  esiNo           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([branchId])
+  @@map("employee_profiles")
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  HALF_DAY
+  PAID_LEAVE
+  UNPAID_LEAVE
+  HOLIDAY
+  WEEK_OFF
+}
+
+model Attendance {
+  id         String           @id @default(cuid())
+  branchId   String
+  userId     String
+  /// YYYY-MM-DD in the app time zone
+  date       String
+  status     AttendanceStatus
+  checkIn    DateTime?
+  checkOut   DateTime?
+  notes      String?
+  markedById String?
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@index([branchId, date])
+  @@map("attendances")
+}
+
+enum AdvanceStatus {
+  ACTIVE
+  CLOSED
+}
+
+/// Salary advance paid out, recovered from payslips in monthly instalments
+model SalaryAdvance {
+  id              String        @id @default(cuid())
+  branchId        String
+  userId          String
+  amount          Decimal       @db.Decimal(12, 2)
+  /// YYYY-MM-DD
+  issuedOn        String
+  reason          String?
+  mode            String        @default("CASH")
+  monthlyRecovery Decimal       @db.Decimal(12, 2)
+  recovered       Decimal       @default(0) @db.Decimal(12, 2)
+  status          AdvanceStatus @default(ACTIVE)
+  /// Expense entry that records the payout in the day book
+  expenseId       String?
+  createdById     String?
+  createdAt       DateTime      @default(now())
+
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id])
+
+  @@index([branchId, userId, status])
+  @@map("salary_advances")
+}
+
+enum PayItemType {
+  EARNING
+  DEDUCTION
+}
+
+/// One-off earning (bonus, incentive, overtime) or deduction (fine, damage) for a month
+model PayAdjustment {
+  id          String      @id @default(cuid())
+  branchId    String
+  userId      String
+  /// YYYY-MM
+  month       String
+  type        PayItemType
+  label       String
+  amount      Decimal     @db.Decimal(12, 2)
+  createdById String?
+  createdAt   DateTime    @default(now())
+
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([branchId, month])
+  @@map("pay_adjustments")
+}
+
+enum PayslipStatus {
+  DRAFT
+  FINALIZED
+  PAID
+}
+
+model Payslip {
+  id                String        @id @default(cuid())
+  branchId          String
+  userId            String
+  /// YYYY-MM
+  month             String
+  status            PayslipStatus @default(DRAFT)
+  daysInMonth       Int
+  paidDays          Decimal       @db.Decimal(5, 1)
+  lopDays           Decimal       @db.Decimal(5, 1)
+  /// Day counts by attendance status, plus unmarked days and how they were treated
+  attendance        Json
+  /// [{ label, amount }]
+  earnings          Json
+  deductions        Json
+  /// [{ advanceId, amount }] — applied to the advances when the payslip is finalized
+  advanceRecoveries Json          @default("[]")
+  grossEarnings     Decimal       @db.Decimal(12, 2)
+  totalDeductions   Decimal       @db.Decimal(12, 2)
+  netPay            Decimal       @db.Decimal(12, 2)
+  /// Employee details as they were when the payslip was made
+  snapshot          Json
+  generatedById     String?
+  finalizedAt       DateTime?
+  finalizedById     String?
+  paidAt            DateTime?
+  paidById          String?
+  paymentMode       String?
+  paymentRef        String?
+  expenseId         String?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id])
+
+  @@unique([userId, month])
+  @@index([branchId, month])
+  @@map("payslips")
 }

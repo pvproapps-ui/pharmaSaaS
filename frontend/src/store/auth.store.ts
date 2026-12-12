@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { User } from '@/types';
 import { queryClient } from '@/main';
+import { adoptUserLanguage } from '@/i18n';
 
 interface AuthStore {
   user: User | null;
@@ -9,6 +10,7 @@ interface AuthStore {
   refreshToken: string | null;
   setAuth: (user: User, accessToken: string, refreshToken: string) => void;
   setAccessToken: (token: string) => void;
+  setTokens: (accessToken: string, refreshToken: string) => void;
   updateUser: (user: User) => void;
   logout: () => void;
   isAuthenticated: () => boolean;
@@ -26,10 +28,12 @@ export const useAuthStore = create<AuthStore>()(
 
       setAuth: (user, accessToken, refreshToken) => {
         queryClient.clear(); // clear previous branch's cached data
+        adoptUserLanguage(user.language);
         set({ user, accessToken, refreshToken });
       },
       setAccessToken: (token) => set({ accessToken: token }),
-      updateUser: (user) => set({ user }), // update user without clearing cache
+      setTokens: (accessToken, refreshToken) => set({ accessToken, refreshToken }),
+      updateUser: (user) => { adoptUserLanguage(user.language); set({ user }); }, // update user without clearing cache
       logout: () => {
         queryClient.clear(); // clear all cached data on logout
         set({ user: null, accessToken: null, refreshToken: null });

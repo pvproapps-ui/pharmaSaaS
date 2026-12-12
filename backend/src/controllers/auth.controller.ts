@@ -1,10 +1,14 @@
 import { Request, Response, NextFunction } from 'express';
 import bcrypt from 'bcryptjs';
 import { prisma } from '../lib/prisma';
+import { branchAccess } from '../middleware/subscription.middleware';
+import { branchFeatures } from '../utils/entitlements';
 import { AppError } from '../middleware/error.middleware';
 import { signAccessToken, signRefreshToken, verifyRefreshToken, JwtPayload } from '../utils/jwt.utils';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { writeAuditLog } from '../utils/audit.utils';
+import crypto from 'crypto';
+import { sendMail, escapeHtml } from '../utils/mailer';
 
 export const login = async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -27,23 +31,6 @@ export const login = async (req: Request, res: Response, next: NextFunction) => 
 
     if (user.role !== 'MASTER_ADMIN' && user.branch && !user.branch.isActive) {
       return next(new AppError(403, 'Your branch is inactive. Contact the administrator.'));
-    }
-
-    // Check subscription for branch users
-    if (user.role !== 'MASTER_ADMIN' && user.branchId) {
-      const now = new Date();
-      const sub = await prisma.branchSubscription.findFirst({
-        where: { branchId: user.branchId, status: { in: ['ACTIVE', 'GRACE'] } },
-        orderBy: { createdAt: 'desc' },
-      });
-      if (sub) {
-        const graceEnd = new Date(sub.endDate);
-        graceEnd.setDate(graceEnd.getDate() + sub.gracePeriodDays);
-        if (graceEnd < now) {
-          await prisma.branchSubscription.update({ where: { id: sub.id }, data: { status: 'EXPIRED' } });
-          return next(new AppError(403, 'SUBSCRIPTION_EXPIRED: Your subscription has expired. Please contact your administrator to renew.'));
-        }
-      }
     }
 
     const isMatch = await bcrypt.compare(password, user.password);
@@ -179,7 +166,7 @@ export const getMe = async (req: AuthRequest, res: Response, next: NextFunction)
       where: { id: req.user!.userId },
       select: {
         id: true, empId: true, name: true, email: true, role: true,
-        contact: true, address: true, image: true, status: true, branchId: true,
+        contact: true, address: true, image: true, status: true, branchId: true, language: true,
         branch: {
           select: {
             id: true, name: true, logo: true, currency: true, symbol: true,
@@ -193,9 +180,10 @@ export const getMe = async (req: AuthRequest, res: Response, next: NextFunction)
     const userData = user as typeof user & { branch?: { logo: string | null; settings?: { logo?: string | null; enableGst?: boolean; gstType?: string } } };
     if (userData.branch) {
       userData.branch.logo = userData.branch.settings?.logo || userData.branch.logo;
-      delete userData.branch.settings;
+      delete (userData.branch as Record<string, unknown>)['settings'];
     }
-    return res.json({ success: true, data: userData });
+    const subscription = user.branchId ? { ...(await branchAccess(user.branchId)), features: await branchFeatures(user.branchId).then((f) => (f === 'all' ? 'all' : [...f])) } : null;
+    return res.json({ success: true, data: { ...userData, subscription } });
   } catch (err) {
     return next(err);
   }
@@ -216,6 +204,74 @@ export const changePassword = async (req: AuthRequest, res: Response, next: Next
     await writeAuditLog({ req, action: 'UPDATE', entity: 'User', entityId: user.id, description: 'Password changed' });
 
     return res.json({ success: true, message: 'Password changed successfully' });
+  } catch (err) {
+    return next(err);
+  }
+};
+
+const hashToken = (t: string) => crypto.createHash('sha256').update(t).digest('hex');
+
+/**
+ * POST /auth/forgot-password — email a single-use reset link (30 minutes).
+ * Always answers the same way so it can't be used to discover accounts.
+ */
+export const forgotPassword = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const generic = { success: true, message: 'If that email is registered, a reset link has been sent.' };
+    const user = await prisma.user.findUnique({ where: { email: req.body.email } });
+    if (!user || !user.status) return res.json(generic);
+
+    const token = crypto.randomBytes(32).toString('hex');
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { resetTokenHash: hashToken(token), resetTokenExpires: new Date(Date.now() + 30 * 60 * 1000) },
+    });
+
+    const base = (process.env.APP_URL || process.env.CORS_ORIGIN || '').replace(/\/$/, '');
+    const link = `${base}/reset-password?token=${token}`;
+    const sent = await sendMail({
+      to: user.email,
+      subject: 'Reset your PharmaSmart password',
+      text: `Hello ${user.name},\n\nUse this link within 30 minutes to set a new password:\n${link}\n\nIf you did not ask for this, ignore this email.`,
+      html: `<p>Hello ${escapeHtml(user.name)},</p><p>Use the link below within 30 minutes to set a new password:</p><p><a href="${link}">Reset my password</a></p><p>If you did not ask for this, you can ignore this email.</p>`,
+    });
+    if (!sent) console.warn(`Password reset requested for ${user.email} but email is not configured (SMTP_HOST)`);
+
+    await writeAuditLog({ branchId: user.branchId, userId: user.id, userName: user.name, action: 'UPDATE', entity: 'User', entityId: user.id, description: 'Password reset requested', req: req as AuthRequest });
+    return res.json(generic);
+  } catch (err) {
+    return next(err);
+  }
+};
+
+/** POST /auth/reset-password — set a new password with a valid reset token */
+export const resetPasswordWithToken = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { token, newPassword } = req.body;
+    const user = await prisma.user.findFirst({
+      where: { resetTokenHash: hashToken(token), resetTokenExpires: { gt: new Date() } },
+    });
+    if (!user) return next(new AppError(400, 'This reset link is invalid or has expired. Request a new one.'));
+
+    await prisma.$transaction([
+      prisma.user.update({
+        where: { id: user.id },
+        data: { password: await bcrypt.hash(newPassword, 12), resetTokenHash: null, resetTokenExpires: null },
+      }),
+      prisma.refreshToken.deleteMany({ where: { userId: user.id } }),
+    ]);
+    await writeAuditLog({ branchId: user.branchId, userId: user.id, userName: user.name, action: 'UPDATE', entity: 'User', entityId: user.id, description: 'Password reset via email link', req: req as AuthRequest });
+    return res.json({ success: true, message: 'Password updated. You can sign in now.' });
+  } catch (err) {
+    return next(err);
+  }
+};
+
+/** PUT /auth/language — remember the user's UI language (en, te, hi) */
+export const setLanguage = async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    await prisma.user.update({ where: { id: req.user!.userId }, data: { language: req.body.language } });
+    return res.json({ success: true, data: { language: req.body.language } });
   } catch (err) {
     return next(err);
   }

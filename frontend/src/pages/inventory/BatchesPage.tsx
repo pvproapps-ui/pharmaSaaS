@@ -1,12 +1,15 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { Package2, AlertTriangle, AlertCircle, CheckCircle2, Download } from 'lucide-react';
-import { batchApi, exportApi } from '@/api';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Package2, AlertTriangle, AlertCircle, CheckCircle2, Download, Trash2, Undo2 } from 'lucide-react';
+import { batchApi, exportApi, purchaseApi } from '@/api';
+import { toast } from '@/hooks/use-toast';
 import { MedicineBatch } from '@/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { formatCurrency } from '@/lib/utils';
 import { useAuthStore } from '@/store/auth.store';
+
+type BatchRow = MedicineBatch & { purchase?: { id: string; invoiceNo: string; supplier?: { id: string; name: string } | null } | null };
 
 const STATUS_FILTERS = [
   { value: '', label: 'All Batches' },
@@ -45,6 +48,34 @@ export function BatchesPage() {
     queryFn: () => batchApi.getExpirySummary().then((r) => r.data.data),
   });
 
+  const qc = useQueryClient();
+  const role = useAuthStore((st) => st.user?.role || '');
+  const canManage = ['MASTER_ADMIN', 'BRANCH_ADMIN', 'MANAGER'].includes(role);
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ['batches'] });
+    qc.invalidateQueries({ queryKey: ['batch-expiry-summary'] });
+    qc.invalidateQueries({ queryKey: ['medicines'] });
+  };
+  const onError = (err: { response?: { data?: { message?: string } } }) => toast({ title: err.response?.data?.message || 'Action failed', variant: 'destructive' });
+
+  const writeOffMutation = useMutation({
+    mutationFn: (id: string) => batchApi.writeOff(id),
+    onSuccess: () => { refresh(); toast({ title: 'Batch written off', variant: 'success' }); },
+    onError,
+  });
+  const writeOffAllMutation = useMutation({
+    mutationFn: () => batchApi.writeOffAllExpired(),
+    onSuccess: (res) => { refresh(); const d = res.data.data; toast({ title: `${d.units} units written off from ${d.batches} expired batches`, variant: 'success' }); },
+    onError,
+  });
+  // Expired stock goes back to the supplier as a debit note against the original purchase
+  const returnMutation = useMutation({
+    mutationFn: (b: BatchRow) =>
+      purchaseApi.processReturn({ purchaseId: b.purchase!.id, items: [{ medicineId: b.medicineId, qty: b.qty, batchId: b.id }] }),
+    onSuccess: (res) => { refresh(); toast({ title: 'Returned to supplier', description: `Debit note ${(res.data as { data?: { returnNo?: string } }).data?.returnNo ?? ''}`, variant: 'success' }); },
+    onError,
+  });
+
   const handleExport = async () => {
     try {
       const res = await exportApi.expiry();
@@ -59,30 +90,38 @@ export function BatchesPage() {
     }
   };
 
-  const batches: MedicineBatch[] = data?.data ?? [];
+  const batches: BatchRow[] = data?.data ?? [];
   const meta = data?.meta;
 
   return (
     <div className="space-y-6 page-enter">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
-            <Package2 className="h-6 w-6 text-primary" />
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-bold flex items-center gap-2">
+            <Package2 className="h-5 w-5 sm:h-6 sm:w-6 text-primary" />
             Batch Management
           </h1>
           <p className="text-sm text-muted-foreground mt-0.5">Track medicine batches and expiry dates</p>
         </div>
-        <Button variant="outline" onClick={handleExport} className="gap-2">
-          <Download className="h-4 w-4" /> Export Expiry Report
-        </Button>
+        <div className="flex gap-2 self-start sm:self-auto flex-wrap">
+          {canManage && (summaryData?.expired ?? 0) > 0 && (
+            <Button variant="outline" className="gap-2 text-destructive" loading={writeOffAllMutation.isPending}
+              onClick={() => { if (confirm(`Write off all stock in ${summaryData?.expired} expired batches?`)) writeOffAllMutation.mutate(); }}>
+              <Trash2 className="h-4 w-4" /> Write off all expired
+            </Button>
+          )}
+          <Button variant="outline" onClick={handleExport} className="gap-2">
+            <Download className="h-4 w-4" /> Export Expiry Report
+          </Button>
+        </div>
       </div>
 
       {/* Summary Cards */}
       {summaryData && (
-        <div className="grid grid-cols-3 gap-4">
-          <div className="bg-card border border-border rounded-2xl p-4 flex items-center gap-4">
-            <div className="w-10 h-10 rounded-xl bg-red-100 flex items-center justify-center">
+        <div className="mobile-tiles grid grid-cols-3 gap-2 sm:gap-4">
+          <div className="bg-card border border-border rounded-2xl p-3 sm:p-4 flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-4">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 flex-shrink-0 rounded-xl bg-red-100 flex items-center justify-center">
               <AlertCircle className="h-5 w-5 text-red-500" />
             </div>
             <div>
@@ -90,8 +129,8 @@ export function BatchesPage() {
               <p className="text-xs text-muted-foreground">Expired Batches (with stock)</p>
             </div>
           </div>
-          <div className="bg-card border border-border rounded-2xl p-4 flex items-center gap-4">
-            <div className="w-10 h-10 rounded-xl bg-amber-100 flex items-center justify-center">
+          <div className="bg-card border border-border rounded-2xl p-3 sm:p-4 flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-4">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 flex-shrink-0 rounded-xl bg-amber-100 flex items-center justify-center">
               <AlertTriangle className="h-5 w-5 text-amber-500" />
             </div>
             <div>
@@ -99,8 +138,8 @@ export function BatchesPage() {
               <p className="text-xs text-muted-foreground">Expiring in 30 Days</p>
             </div>
           </div>
-          <div className="bg-card border border-border rounded-2xl p-4 flex items-center gap-4">
-            <div className="w-10 h-10 rounded-xl bg-blue-100 flex items-center justify-center">
+          <div className="bg-card border border-border rounded-2xl p-3 sm:p-4 flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-4">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 flex-shrink-0 rounded-xl bg-blue-100 flex items-center justify-center">
               <AlertTriangle className="h-5 w-5 text-blue-500" />
             </div>
             <div>
@@ -136,7 +175,7 @@ export function BatchesPage() {
           <div className="p-8 text-center text-muted-foreground">No batches found</div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full text-sm table-sticky-actions">
               <thead className="bg-muted/50">
                 <tr>
                   <th className="text-left px-4 py-3 font-medium text-muted-foreground">Medicine</th>
@@ -146,6 +185,7 @@ export function BatchesPage() {
                   <th className="text-right px-4 py-3 font-medium text-muted-foreground">Stock</th>
                   <th className="text-right px-4 py-3 font-medium text-muted-foreground">MRP</th>
                   <th className="text-center px-4 py-3 font-medium text-muted-foreground">Status</th>
+                  {canManage && <th className="text-center px-4 py-3 font-medium text-muted-foreground">Action</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -172,6 +212,24 @@ export function BatchesPage() {
                         {status === 'expiring' && <Badge variant="warning">Expiring Soon</Badge>}
                         {status === 'active' && <Badge variant="success" className="gap-1"><CheckCircle2 className="h-3 w-3" />Active</Badge>}
                       </td>
+                      {canManage && (
+                        <td className="px-4 py-3 text-center whitespace-nowrap">
+                          {status === 'expired' && batch.qty > 0 && (
+                            <div className="flex items-center justify-center gap-1">
+                              {batch.purchase && (
+                                <button title={`Return to ${batch.purchase.supplier?.name ?? 'supplier'}`} className="p-1 hover:text-primary"
+                                  onClick={() => { if (confirm(`Return ${batch.qty} units of batch ${batch.batchNo} to ${batch.purchase?.supplier?.name ?? 'the supplier'}?`)) returnMutation.mutate(batch); }}>
+                                  <Undo2 className="h-4 w-4" />
+                                </button>
+                              )}
+                              <button title="Write off" className="p-1 hover:text-destructive"
+                                onClick={() => { if (confirm(`Write off ${batch.qty} expired units of batch ${batch.batchNo}?`)) writeOffMutation.mutate(batch.id); }}>
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </div>
+                          )}
+                        </td>
+                      )}
                     </tr>
                   );
                 })}

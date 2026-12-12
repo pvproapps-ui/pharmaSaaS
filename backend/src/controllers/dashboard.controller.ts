@@ -2,6 +2,7 @@ import { Response, NextFunction } from 'express';
 import { prisma } from '../lib/prisma';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { AppError } from '../middleware/error.middleware';
+import { APP_TZ } from '../config';
 
 export const getDashboard = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
@@ -31,13 +32,13 @@ export const getDashboard = async (req: AuthRequest, res: Response, next: NextFu
     ] = await Promise.all([
       // Today's sales
       prisma.sale.aggregate({
-        where: { branchId, createdAt: { gte: today, lte: todayEnd } },
+        where: { branchId, status: 'COMPLETED', createdAt: { gte: today, lte: todayEnd } },
         _sum: { totalAmount: true, paidAmount: true, dueAmount: true },
         _count: true,
       }),
       // Month sales
       prisma.sale.aggregate({
-        where: { branchId, createdAt: { gte: monthStart } },
+        where: { branchId, status: 'COMPLETED', createdAt: { gte: monthStart } },
         _sum: { totalAmount: true },
         _count: true,
       }),
@@ -83,11 +84,12 @@ export const getDashboard = async (req: AuthRequest, res: Response, next: NextFu
       }),
       // Weekly sales for chart (last 7 days)
       prisma.$queryRaw<Array<{ date: Date; total: number }>>`
-        SELECT DATE("createdAt") as date, SUM("totalAmount") as total
+        SELECT DATE("createdAt" AT TIME ZONE 'UTC' AT TIME ZONE ${APP_TZ}) as date, SUM("totalAmount") as total
         FROM sales
         WHERE "branchId" = ${branchId}
+          AND "status" = 'COMPLETED'
           AND "createdAt" >= NOW() - INTERVAL '7 days'
-        GROUP BY DATE("createdAt")
+        GROUP BY 1
         ORDER BY date ASC
       `,
     ]);
@@ -128,7 +130,7 @@ export const getMasterDashboard = async (req: AuthRequest, res: Response, next: 
       prisma.branch.count(),
       prisma.branch.count({ where: { isActive: true } }),
       prisma.user.count({ where: { role: { not: 'MASTER_ADMIN' } } }),
-      prisma.sale.aggregate({ _sum: { totalAmount: true }, _count: true }),
+      prisma.sale.aggregate({ where: { status: 'COMPLETED' }, _sum: { totalAmount: true }, _count: true }),
       prisma.branch.findMany({
         include: {
           _count: { select: { users: true, medicines: true, sales: true, customers: true } },

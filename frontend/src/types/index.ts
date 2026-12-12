@@ -13,6 +13,7 @@ export interface User {
   status: boolean;
   branchId: string | null;
   branch?: Branch | null;
+  language?: string;
 }
 
 export interface AuthState {
@@ -36,7 +37,7 @@ export interface SubscriptionPlan {
   otcCharge: number;
   maxUsers?: number | null;
   maxMedicines?: number | null;
-  features?: Record<string, boolean> | null;
+  features?: string[] | null;
   isActive: boolean;
   sortOrder: number;
 }
@@ -162,6 +163,19 @@ export interface BranchSettings {
   receiptShowHsn: boolean;
   receiptShowBatchNo: boolean;
   receiptShowExpiry: boolean;
+  maxDiscountPercent?: number | null;
+  autoDiscountEnabled?: boolean;
+  discountSlabs?: DiscountSlabs;
+  defaultDiscountSlabs?: DiscountSlabs;
+  purchaseBudget?: number | null;
+  loyaltyEnabled?: boolean;
+  loyaltyEarnPer100?: number;
+  loyaltyPointValue?: number;
+  loyaltyMinRedeem?: number;
+  reminderMaxPerWeek?: number;
+  safetyStockDays?: number;
+  coverDays?: number;
+  requirePrescription?: boolean;
 }
 
 // ─── Medicine ────────────────────────────────────────────────────────────────
@@ -173,10 +187,16 @@ export interface Medicine {
   rackId?: string | null;
   batchNo?: string | null;
   productName: string;
+  barcode?: string | null;
   genericName?: string | null;
   strength?: string | null;
   form?: string | null;
+  compositionId?: string | null;
+  composition?: { id: string; name: string } | null;
+  masterProductId?: string | null;
+  productType?: ProductType | null;
   boxSize?: number | null;
+  packSize?: string | null;
   tradePrice: number;
   mrp: number;
   boxPrice?: number | null;
@@ -194,6 +214,11 @@ export interface Medicine {
   gstRate?: number | null;
   manufacturer?: string | null;
   category?: string | null;
+  schedule?: DrugSchedule;
+  isActive?: boolean;
+  reorderLevel?: number | null;
+  reorderQty?: number | null;
+  minOrderQty?: number | null;
   createdAt: string;
   supplier?: { id: string; name: string } | null;
   rack?: Rack | null;
@@ -256,8 +281,14 @@ export interface Customer {
   regularDiscount?: number | null;
   targetAmount?: number | null;
   targetDiscount?: number | null;
+  gstNumber?: string | null;
+  stateCode?: string | null;
   createdAt: string;
   ledger?: CustomerLedger | null;
+  loyaltyPoints?: number;
+  whatsappOptIn?: boolean;
+  smsOptIn?: boolean;
+  marketingOptIn?: boolean;
 }
 
 export interface CustomerLedger {
@@ -288,6 +319,11 @@ export interface SalePayment {
 }
 
 // ─── Supplier ────────────────────────────────────────────────────────────────
+export type ProductType = 'BRANDED' | 'GENERIC' | 'GENERAL';
+export const PRODUCT_TYPE_LABELS: Record<ProductType, string> = { BRANDED: 'Ethical / Branded', GENERIC: 'Generic', GENERAL: 'General products' };
+export interface DiscountSlab { from: number; to: number | null; percent: number; roundTo?: number }
+export type DiscountSlabs = Record<ProductType, DiscountSlab[]>;
+
 export interface Supplier {
   id: string;
   supplierId: string;
@@ -299,6 +335,10 @@ export interface Supplier {
   address?: string | null;
   image?: string | null;
   gstNumber?: string | null;
+  returnPolicyDays?: number | null;
+  leadTimeDays?: number | null;
+  /** What this supplier deals in — used for discount slabs on its medicines without a type */
+  productType?: ProductType | null;
   status: boolean;
   createdAt: string;
   ledger?: SupplierLedger | null;
@@ -331,8 +371,20 @@ export interface Sale {
   dueAmount: number;
   payStatus: PayStatus;
   paymentMode: SalePaymentMode;
+  /** Split payment parts (paymentMode MIXED) */
+  tenders?: { id: string; mode: SalePaymentMode; amount: number | string; reference?: string | null }[];
   counter?: string | null;
   notes?: string | null;
+  status?: 'COMPLETED' | 'CANCELLED';
+  cancelledAt?: string | null;
+  cancelReason?: string | null;
+  patientName?: string | null;
+  patientAge?: string | null;
+  patientContact?: string | null;
+  doctorName?: string | null;
+  prescriptionNo?: string | null;
+  prescriptionDate?: string | null;
+  returns?: { id: string; invoiceNo: string; totalAmount: number; returnDate: string }[];
   createdAt: string;
   customer?: { id: string; name: string; type: CustomerType } | null;
   user?: { id: string; name: string } | null;
@@ -374,11 +426,18 @@ export interface Purchase {
   cgstAmount: number;
   sgstAmount: number;
   grandTotal: number;
+  /** Invoice discount ("Less Disc") and the bill's round off */
+  billDiscount?: number;
+  roundOff?: number;
   createdAt: string;
-  supplier?: { id: string; name: string } | null;
+  supplier?: ({ id: string; name: string } & Partial<Supplier>) | null;
   user?: { id: string; name: string } | null;
   histories?: PurchaseHistory[];
   batches?: MedicineBatch[];
+  account?: { id: string; totalAmount: number; paidAmount: number; dueAmount: number; payments?: { id: string; paidAmount: number; date: string; type: string }[] } | null;
+  returns?: { id: string; returnId: string; returnDate: string; totalDeduction: number }[];
+  /** Scanned supplier bill this purchase was saved from */
+  billScanId?: string | null;
 }
 
 export interface PurchaseHistory {
@@ -388,6 +447,7 @@ export interface PurchaseHistory {
   supplierId: string;
   batchId?: string | null;
   qty: number;
+  freeQty?: number;
   supplierPrice: number;
   discount?: number | null;
   expireDate?: string | null;
@@ -397,7 +457,9 @@ export interface PurchaseHistory {
   cgstAmount?: number | null;
   sgstAmount?: number | null;
   totalAmount: number;
-  medicine?: { id: string; productName: string };
+  /** This line's share of the invoice discount */
+  billDiscount?: number;
+  medicine?: Partial<Medicine> & { id: string; productName: string };
 }
 
 // ─── Finance ─────────────────────────────────────────────────────────────────
@@ -488,6 +550,17 @@ export interface DashboardData {
 
 // ─── Reports ─────────────────────────────────────────────────────────────────
 export interface ProfitLossData {
+  writeOffLoss?: number;
+  adjustmentLoss?: number;
+  basis?: string;
+  costingPolicy?: string;
+  grossSales?: number;
+  returns?: number;
+  returnCount?: number;
+  expenses?: number;
+  expensesByCategory?: { category: string; amount: number }[];
+  netProfit?: number;
+  netProfitMargin?: string;
   revenue: number;
   costOfGoods: number;
   grossProfit: number;
@@ -501,3 +574,38 @@ export interface ProfitLossData {
   paidAmount: number;
   dueAmount: number;
 }
+
+export interface SaleQuoteLine {
+  medicineId: string;
+  productName: string;
+  batchId: string | null;
+  batchNo: string | null;
+  qty: number;
+  rate: number;
+  discount: number;
+  totalDiscount: number;
+  totalPrice: number;
+  taxable: number;
+  gstRate: number;
+  cgstAmount: number;
+  sgstAmount: number;
+  igstAmount: number;
+}
+
+export interface SaleQuote {
+  /** Category discount slabs applied by the server */
+  autoDiscount: { total: number; categories: { category: ProductType; label: string; gross: number; percent: number; roundTo: number; amount: number }[] };
+  lines: SaleQuoteLine[];
+  scheduledItems: { medicineId: string; productName: string; schedule: DrugSchedule }[];
+  interState: boolean;
+  subtotal: number;
+  totalDiscount: number;
+  taxableAmount: number;
+  cgstAmount: number;
+  sgstAmount: number;
+  igstAmount: number;
+  totalAmount: number;
+}
+
+export type DrugSchedule = 'OTC' | 'G' | 'H' | 'H1' | 'X' | 'NARCOTIC';
+export const PRESCRIPTION_SCHEDULES: DrugSchedule[] = ['H', 'H1', 'X', 'NARCOTIC'];

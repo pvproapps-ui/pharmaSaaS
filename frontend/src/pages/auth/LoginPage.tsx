@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -7,6 +7,9 @@ import { Eye, EyeOff, Building2, BarChart3, ShieldCheck } from 'lucide-react';
 import { useAuthStore } from '@/store/auth.store';
 import { authApi } from '@/api/auth.api';
 import { toast } from '@/hooks/use-toast';
+import { useTranslation } from 'react-i18next';
+import { LanguageSwitcher } from '@/components/shared/LanguageSwitcher';
+import { Language, setLanguage } from '@/i18n';
 
 const loginSchema = z.object({
   email: z.string().email('Invalid email address'),
@@ -23,8 +26,25 @@ const features = [
 
 
 export function LoginPage() {
+  const { t } = useTranslation();
   const { isAuthenticated, setAuth, isMasterAdmin } = useAuthStore();
   const [showPassword, setShowPassword] = useState(false);
+  const pickedLang = useRef<Language | null>(null);
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotSent, setForgotSent] = useState(false);
+  const [forgotBusy, setForgotBusy] = useState(false);
+  const sendReset = async () => {
+    setForgotBusy(true);
+    try {
+      await authApi.forgotPassword(forgotEmail);
+      setForgotSent(true);
+    } catch (err) {
+      toast({ title: (err as { response?: { data?: { message?: string } } }).response?.data?.message || 'Could not send reset link', variant: 'destructive' });
+    } finally {
+      setForgotBusy(false);
+    }
+  };
 
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<LoginForm>({
     resolver: zodResolver(loginSchema),
@@ -39,6 +59,8 @@ export function LoginPage() {
       const res = await authApi.login(data.email, data.password);
       const { user, accessToken, refreshToken } = res.data.data;
       setAuth(user, accessToken, refreshToken);
+      // A language picked on this screen wins over the account's saved one, and becomes the saved one
+      if (pickedLang.current && pickedLang.current !== user.language) setLanguage(pickedLang.current);
     } catch (err: unknown) {
       const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Invalid credentials';
       toast({ title: 'Login failed', description: message, variant: 'destructive' });
@@ -86,7 +108,7 @@ export function LoginPage() {
               <path d="M20 6h-2.18c.07-.44.18-.88.18-1.36C18 2.06 15.94 0 13.36 0c-1.4 0-2.72.6-3.64 1.55L8 3.24l-1.72-1.7A4.857 4.857 0 0 0 2.64 0C.06 0-2 2.06-2 4.64c0 .48.11.92.18 1.36H-4v14h24V6z" />
             </svg>
           </div>
-          <span style={{ color: '#fff', fontWeight: 700, fontSize: 18, letterSpacing: '-0.3px' }}>VizagSmart</span>
+          <span style={{ color: '#fff', fontWeight: 700, fontSize: 18, letterSpacing: '-0.3px' }}>PharmaSmart</span>
         </div>
 
         {/* ── Hero text + features (flex-1, vertically centered) ── */}
@@ -117,48 +139,35 @@ export function LoginPage() {
         {/* ── Copyright ── */}
         <div style={{ position: 'relative', zIndex: 10, padding: '0 40px 24px' }}>
           <p style={{ color: 'rgba(167,139,250,0.55)', fontSize: 11 }}>
-            &copy; {new Date().getFullYear()} VizagSmart — Trusted by pharmacies worldwide
+            &copy; {new Date().getFullYear()} PharmaSmart — Trusted by pharmacies worldwide
           </p>
         </div>
       </div>
 
       {/* ── Right Panel ────────────────────────────────────────────────────── */}
       <div className="flex-1 flex flex-col items-center justify-center px-8 py-10 bg-white dark:bg-background relative overflow-hidden">
-        {/* Logo watermark background */}
-        <div style={{
-          position: 'absolute',
-          inset: 0,
-          backgroundImage: 'url(/logo-bg.png)',
-          backgroundRepeat: 'no-repeat',
-          backgroundPosition: 'center 80%',
-          backgroundSize: '100%',
-          opacity: 0.20,
-          pointerEvents: 'none',
-          zIndex: 0,
-        }} />
-        {/* Form content above watermark */}
-        <div className="relative w-full flex flex-col items-center justify-center" style={{ zIndex: 1 }}>
+        <LanguageSwitcher persist={false} onPick={(l) => { pickedLang.current = l; }} className="absolute top-4 right-4 z-10 px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-input text-gray-600 dark:text-muted-foreground" />
+        <div className="relative w-full flex flex-col items-center justify-center">
 
-          {/* Mobile logo */}
-          <div className="lg:hidden flex items-center gap-2 mb-8">
-            <div className="w-9 h-9 rounded-xl bg-primary flex items-center justify-center">
-              <img src="/pharmacy-cartoon.png" alt="" className="w-6 h-6 object-contain" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />
-            </div>
-            <span className="font-bold text-lg">VizagSmart</span>
-          </div>
+          {/* Logo */}
+          <img
+            src="/pharmasmart-logo.png"
+            alt="PharmaSmart"
+            className="w-full max-w-[280px] h-auto object-contain mb-8"
+          />
 
           <div className="w-full max-w-[360px]">
             {/* Heading */}
             <div className="mb-7">
-              <h2 className="text-3xl font-bold text-gray-900 dark:text-foreground tracking-tight">Welcome back</h2>
-              <p className="text-gray-500 dark:text-muted-foreground text-sm mt-1.5">Sign in to your account to continue</p>
+              <h2 className="text-3xl font-bold text-gray-900 dark:text-foreground tracking-tight">{t('login.welcome')}</h2>
+              <p className="text-gray-500 dark:text-muted-foreground text-sm mt-1.5">{t('login.subtitle')}</p>
             </div>
 
             {/* Form */}
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
               {/* Email */}
               <div className="space-y-1.5">
-                <label className="block text-sm font-semibold text-gray-700 dark:text-foreground">Email address</label>
+                <label className="block text-sm font-semibold text-gray-700 dark:text-foreground">{t('login.email')}</label>
                 <input
                   type="email"
                   autoComplete="email"
@@ -180,12 +189,12 @@ export function LoginPage() {
 
               {/* Password */}
               <div className="space-y-1.5">
-                <label className="block text-sm font-semibold text-gray-700 dark:text-foreground">Password</label>
+                <label className="block text-sm font-semibold text-gray-700 dark:text-foreground">{t('login.password')}</label>
                 <div className="relative">
                   <input
                     type={showPassword ? 'text' : 'password'}
                     autoComplete="current-password"
-                    placeholder="Enter your password"
+                    placeholder={t('login.passwordPh')}
                     {...register('password')}
                     style={{
                       width: '100%', height: 48, padding: '0 44px 0 16px', borderRadius: 12,
@@ -207,6 +216,11 @@ export function LoginPage() {
                   </button>
                 </div>
                 {errors.password && <p className="text-xs text-red-500 mt-1">{errors.password.message}</p>}
+                <div className="text-right">
+                  <button type="button" onClick={() => { setForgotOpen(true); setForgotSent(false); }} className="text-xs font-medium text-indigo-600 hover:underline">
+                    {t('login.forgot')}
+                  </button>
+                </div>
               </div>
 
               {/* Submit button */}
@@ -232,7 +246,7 @@ export function LoginPage() {
                     </svg>
                     Signing in...
                   </span>
-                ) : 'Sign in securely'}
+                ) : t('login.signIn')}
               </button>
             </form>
 
@@ -241,6 +255,34 @@ export function LoginPage() {
       </div>
 
       <style>{`@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`}</style>
+      {forgotOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" onClick={() => setForgotOpen(false)}>
+          <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-card p-6 shadow-xl space-y-4" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-lg font-bold text-gray-900 dark:text-foreground">Reset your password</h3>
+            {forgotSent ? (
+              <p className="text-sm text-gray-600 dark:text-muted-foreground">
+                If <b>{forgotEmail}</b> is registered, a reset link is on its way. It works for 30 minutes.
+                No email? Ask your branch admin to reset your password from the Employees page.
+              </p>
+            ) : (
+              <>
+                <p className="text-sm text-gray-600 dark:text-muted-foreground">Enter your account email and we'll send you a link to set a new password.</p>
+                <input type="email" value={forgotEmail} onChange={(e) => setForgotEmail(e.target.value)} placeholder="you@example.com" autoFocus
+                  className="w-full h-11 px-4 rounded-xl border border-gray-200 dark:border-input bg-white dark:bg-background text-sm" />
+              </>
+            )}
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setForgotOpen(false)} className="h-10 px-4 rounded-xl border border-gray-200 dark:border-input text-sm font-medium">Close</button>
+              {!forgotSent && (
+                <button type="button" disabled={forgotBusy || !/^\S+@\S+\.\S+$/.test(forgotEmail)} onClick={sendReset}
+                  className="h-10 px-4 rounded-xl bg-indigo-600 text-white text-sm font-semibold disabled:opacity-50">
+                  {forgotBusy ? 'Sending…' : 'Send reset link'}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

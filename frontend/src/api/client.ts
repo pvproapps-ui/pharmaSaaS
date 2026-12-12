@@ -18,17 +18,33 @@ api.interceptors.request.use((config) => {
 });
 
 // Auto-refresh on 401
+// The server rotates refresh tokens, so concurrent 401s must share one refresh
+// call and the new refresh token must be stored, or the next refresh fails.
+let refreshing: Promise<string> | null = null;
+
+const refreshAccessToken = () => {
+  if (!refreshing) {
+    const refreshToken = useAuthStore.getState().refreshToken;
+    refreshing = axios.post('/api/auth/refresh', { refreshToken })
+      .then(({ data }) => {
+        useAuthStore.getState().setTokens(data.data.accessToken, data.data.refreshToken);
+        return data.data.accessToken as string;
+      })
+      .finally(() => { refreshing = null; });
+  }
+  return refreshing;
+};
+
 api.interceptors.response.use(
   (res) => res,
   async (error) => {
     const original = error.config;
-    if (error.response?.status === 401 && !original._retry) {
+    const isAuthCall = /\/auth\/(login|refresh|forgot-password|reset-password)/.test(original?.url || '');
+    if (error.response?.status === 401 && !original._retry && !isAuthCall) {
       original._retry = true;
       try {
-        const refreshToken = useAuthStore.getState().refreshToken;
-        const { data } = await axios.post('/api/auth/refresh', { refreshToken });
-        useAuthStore.getState().setAccessToken(data.data.accessToken);
-        original.headers.Authorization = `Bearer ${data.data.accessToken}`;
+        const token = await refreshAccessToken();
+        original.headers.Authorization = `Bearer ${token}`;
         return api(original);
       } catch {
         useAuthStore.getState().logout();

@@ -23,13 +23,31 @@ export const errorHandler = (
     });
   }
 
+  // Malformed JSON body / oversized payload / bad upload
+  const status = (err as { status?: number; type?: string }).status;
+  if (status === 400 || status === 413 || err.name === 'MulterError') {
+    return res.status(status === 413 ? 413 : 400).json({ success: false, message: err.message || 'Invalid request' });
+  }
+
+  // Prisma validation errors are caused by bad input, not server faults
+  if (err.constructor.name === 'PrismaClientValidationError') {
+    console.error('Validation error:', err.message.split('\n').slice(-3).join(' '));
+    return res.status(400).json({ success: false, message: 'Invalid or missing fields in request' });
+  }
+
   // Prisma known errors
   if (err.constructor.name === 'PrismaClientKnownRequestError') {
-    const prismaErr = err as { code: string; meta?: { target?: string[] } };
+    const prismaErr = err as unknown as { code: string; meta?: { target?: string[] } };
     if (prismaErr.code === 'P2002') {
       return res.status(409).json({
         success: false,
         message: `Duplicate value for: ${prismaErr.meta?.target?.join(', ')}`,
+      });
+    }
+    if (prismaErr.code === 'P2003' || prismaErr.code === 'P2014') {
+      return res.status(409).json({
+        success: false,
+        message: 'This record is linked to existing transactions and cannot be deleted. Deactivate it instead.',
       });
     }
     if (prismaErr.code === 'P2025') {

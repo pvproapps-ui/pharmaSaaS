@@ -1,6 +1,5 @@
 import { PrismaClient } from '@prisma/client';
 
-const prisma = new PrismaClient();
 
 /**
  * Returns the current Indian financial year string e.g. "2025-26"
@@ -21,7 +20,7 @@ export async function nextInvoiceNo(
   tx: Omit<PrismaClient, '$connect' | '$disconnect' | '$on' | '$transaction' | '$use' | '$extends'>,
   branchId: string,
   branchCode: string,
-  prefix: 'INV' | 'PUR' | 'RET' | 'PRET' | 'ADJ',
+  prefix: 'INV' | 'PUR' | 'RET' | 'PRET' | 'ADJ' | 'PO' | 'TRF' | 'CNT',
 ): Promise<string> {
   const year = currentFinancialYear();
 

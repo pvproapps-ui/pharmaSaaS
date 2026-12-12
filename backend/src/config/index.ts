@@ -1,6 +1,10 @@
 import dotenv from 'dotenv';
 dotenv.config();
 
+/** Business timezone: "today", day closings and charts follow local pharmacy time */
+export const APP_TZ = process.env.APP_TZ || 'Asia/Kolkata';
+process.env.TZ = APP_TZ;
+
 export const config = {
   port: parseInt(process.env.PORT || '5000', 10),
   nodeEnv: process.env.NODE_ENV || 'development',

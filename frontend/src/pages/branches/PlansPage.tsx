@@ -20,12 +20,19 @@ interface PlanFormState {
   maxMedicines: string;
   features: string;
   sortOrder: string;
+  /** null = every feature (plans created before entitlements) */
+  entitlements: string[] | null;
 }
+
+const FEATURE_LABELS: Record<string, string> = {
+  ai_assistant: 'Ask PharmaSmart (AI assistant)', ai_bill_reading: 'AI supplier-bill reading', purchase_planning: 'Purchase planning & forecasts',
+  multi_branch: 'Branch transfers & consolidated reports', crm: 'Customer reminders, loyalty & retention', insights: 'Automatic business insights',
+};
 
 const empty: PlanFormState = {
   name: '', description: '', monthlyPrice: '0', yearlyPrice: '0',
   amcCharge: '0', otcCharge: '0', maxUsers: '', maxMedicines: '',
-  features: '', sortOrder: '0',
+  features: '', sortOrder: '0', entitlements: null,
 };
 
 export function PlansPage() {
@@ -56,6 +63,7 @@ export function PlansPage() {
       maxMedicines: p.maxMedicines != null ? String(p.maxMedicines) : '',
       features: p.features?.join('\n') ?? '',
       sortOrder: String(p.sortOrder),
+      entitlements: (p as SubscriptionPlan & { entitlements?: string[] | null }).entitlements ?? null,
     });
     setShowForm(true);
   };
@@ -84,6 +92,8 @@ export function PlansPage() {
     saveMutation.mutate({
       ...form,
       features: form.features ? form.features.split('\n').map((f) => f.trim()).filter(Boolean) : [],
+      // All ticked = no restriction
+      entitlements: form.entitlements && form.entitlements.length < Object.keys(FEATURE_LABELS).length ? form.entitlements : null,
     });
   };
 
@@ -126,6 +136,23 @@ export function PlansPage() {
                 <Input label="Max Users (blank = unlimited)" type="number" value={form.maxUsers} onChange={set('maxUsers')} placeholder="Unlimited" />
                 <Input label="Max Medicines (blank = unlimited)" type="number" value={form.maxMedicines} onChange={set('maxMedicines')} placeholder="Unlimited" />
               </div>
+
+              <fieldset className="rounded-lg border border-border p-3">
+                <legend className="text-xs font-medium text-muted-foreground px-1">Paid features in this plan (enforced by the server)</legend>
+                <div className="grid sm:grid-cols-2 gap-1.5">
+                  {Object.entries(FEATURE_LABELS).map(([k, label]) => {
+                    const on = form.entitlements == null || form.entitlements.includes(k);
+                    return (
+                      <label key={k} className="flex items-center gap-2 text-sm">
+                        <input type="checkbox" checked={on} onChange={(e) => setForm((f) => {
+                          const cur = f.entitlements ?? Object.keys(FEATURE_LABELS);
+                          return { ...f, entitlements: e.target.checked ? [...new Set([...cur, k])] : cur.filter((x) => x !== k) };
+                        })} />{label}
+                      </label>
+                    );
+                  })}
+                </div>
+              </fieldset>
 
               <div>
                 <label className="text-xs font-medium text-muted-foreground block mb-1">Features (one per line)</label>

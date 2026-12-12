@@ -1,12 +1,11 @@
+import { Prisma } from '@prisma/client';
+import { sanitizeSlabs, readSlabs, DEFAULT_DISCOUNT_SLABS } from '../utils/discountSlabs';
 import { Response, NextFunction } from 'express';
 import { prisma } from '../lib/prisma';
 import { AppError } from '../middleware/error.middleware';
 import { AuthRequest } from '../middleware/auth.middleware';
+import { getBranchId } from '../utils/branch.utils';
 
-const getBranchId = (req: AuthRequest): string => {
-  if (req.user?.role === 'MASTER_ADMIN' && req.query.branchId) return req.query.branchId as string;
-  return req.user!.branchId!;
-};
 
 export const getSettings = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
@@ -17,7 +16,7 @@ export const getSettings = async (req: AuthRequest, res: Response, next: NextFun
     ]);
     if (!settings) return next(new AppError(404, 'Settings not found'));
     // Merge branch compliance fields into settings response so frontend gets them in one call
-    const data = { ...settings, ...branch };
+    const data = { ...settings, ...branch, discountSlabs: readSlabs(settings.discountSlabs), defaultDiscountSlabs: DEFAULT_DISCOUNT_SLABS };
     return res.json({ success: true, data });
   } catch (err) {
     return next(err);
@@ -92,7 +91,21 @@ export const updateReceiptSettings = async (req: AuthRequest, res: Response, nex
       enableGst, gstType, gstNumber,
       // Notification settings
       notifyLowStock, notifyExpiry, lowStockThreshold, expiryAlertDays, notifyEmail,
+      // Controls
+      maxDiscountPercent, requirePrescription,
+      // Purchase planning
+      purchaseBudget, safetyStockDays, coverDays,
+      // Loyalty and reminders
+      loyaltyEnabled, loyaltyEarnPer100, loyaltyPointValue, loyaltyMinRedeem, reminderMaxPerWeek,
+      // Category discount slabs
+      autoDiscountEnabled, discountSlabs,
     } = req.body;
+
+    let slabs: ReturnType<typeof sanitizeSlabs> | null | undefined;
+    if (discountSlabs === null) slabs = null;
+    else if (discountSlabs !== undefined) {
+      try { slabs = sanitizeSlabs(discountSlabs); } catch (e) { return next(new AppError(400, (e as Error).message)); }
+    }
 
     const toBool = (v: unknown) => v === true || v === 'true' || v === 1 || v === '1';
 
@@ -125,6 +138,21 @@ export const updateReceiptSettings = async (req: AuthRequest, res: Response, nex
         ...(lowStockThreshold !== undefined && { lowStockThreshold: parseInt(lowStockThreshold) || 10 }),
         ...(expiryAlertDays !== undefined && { expiryAlertDays: parseInt(expiryAlertDays) || 30 }),
         ...(notifyEmail !== undefined && { notifyEmail: notifyEmail || null }),
+        // Controls
+        ...(maxDiscountPercent !== undefined && {
+          maxDiscountPercent: maxDiscountPercent === '' || maxDiscountPercent === null ? null : Math.min(100, Math.max(0, Number(maxDiscountPercent) || 0)),
+        }),
+        ...(requirePrescription !== undefined && { requirePrescription: toBool(requirePrescription) }),
+        ...(purchaseBudget !== undefined && { purchaseBudget: purchaseBudget === '' || purchaseBudget === null ? null : Math.max(0, Number(purchaseBudget) || 0) }),
+        ...(safetyStockDays !== undefined && { safetyStockDays: Math.min(90, Math.max(0, parseInt(safetyStockDays) || 0)) }),
+        ...(coverDays !== undefined && { coverDays: Math.min(180, Math.max(7, parseInt(coverDays) || 30)) }),
+        ...(loyaltyEnabled !== undefined && { loyaltyEnabled: toBool(loyaltyEnabled) }),
+        ...(loyaltyEarnPer100 !== undefined && { loyaltyEarnPer100: Math.min(100, Math.max(0, Number(loyaltyEarnPer100) || 0)) }),
+        ...(loyaltyPointValue !== undefined && { loyaltyPointValue: Math.min(100, Math.max(0, Number(loyaltyPointValue) || 0)) }),
+        ...(loyaltyMinRedeem !== undefined && { loyaltyMinRedeem: Math.max(1, parseInt(loyaltyMinRedeem) || 1) }),
+        ...(reminderMaxPerWeek !== undefined && { reminderMaxPerWeek: Math.min(7, Math.max(0, parseInt(reminderMaxPerWeek) || 0)) }),
+        ...(autoDiscountEnabled !== undefined && { autoDiscountEnabled: toBool(autoDiscountEnabled) }),
+        ...(slabs !== undefined && { discountSlabs: slabs === null ? Prisma.DbNull : (slabs as unknown as Prisma.InputJsonValue) }),
       },
       create: {
         branchId,
@@ -205,7 +233,7 @@ export const getRacks = async (req: AuthRequest, res: Response, next: NextFuncti
 export const createRack = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const branchId = getBranchId(req);
-    const rack = await prisma.rack.create({ data: { branchId, ...req.body } });
+    const rack = await prisma.rack.create({ data: { ...req.body, branchId } });
     return res.status(201).json({ success: true, data: rack });
   } catch (err) {
     return next(err);
@@ -238,7 +266,7 @@ export const getDoctors = async (req: AuthRequest, res: Response, next: NextFunc
 export const createDoctor = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const branchId = getBranchId(req);
-    const doctor = await prisma.doctor.create({ data: { branchId, ...req.body } });
+    const doctor = await prisma.doctor.create({ data: { ...req.body, branchId } });
     return res.status(201).json({ success: true, data: doctor });
   } catch (err) {
     return next(err);
@@ -261,8 +289,81 @@ export const getEmergencyContacts = async (req: AuthRequest, res: Response, next
 export const createEmergencyContact = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const branchId = getBranchId(req);
-    const contact = await prisma.emergencyContact.create({ data: { branchId, ...req.body } });
+    const contact = await prisma.emergencyContact.create({ data: { ...req.body, branchId } });
     return res.status(201).json({ success: true, data: contact });
+  } catch (err) {
+    return next(err);
+  }
+};
+
+// Branch-scoped update/delete for simple sub-records (doctors, emergency contacts)
+type ScopedModel = {
+  findFirst: (args: { where: { id: string; branchId: string } }) => Promise<unknown>;
+  update: (args: { where: { id: string }; data: Record<string, unknown> }) => Promise<unknown>;
+  delete: (args: { where: { id: string } }) => Promise<unknown>;
+};
+
+const scopedUpdate = (model: () => ScopedModel, label: string) =>
+  async (req: AuthRequest, res: Response, next: NextFunction) => {
+    try {
+      const branchId = getBranchId(req);
+      const existing = await model().findFirst({ where: { id: req.params.id, branchId } });
+      if (!existing) return next(new AppError(404, `${label} not found`));
+      const data = await model().update({ where: { id: req.params.id }, data: req.body });
+      return res.json({ success: true, data });
+    } catch (err) {
+      return next(err);
+    }
+  };
+
+const scopedDelete = (model: () => ScopedModel, label: string) =>
+  async (req: AuthRequest, res: Response, next: NextFunction) => {
+    try {
+      const branchId = getBranchId(req);
+      const existing = await model().findFirst({ where: { id: req.params.id, branchId } });
+      if (!existing) return next(new AppError(404, `${label} not found`));
+      await model().delete({ where: { id: req.params.id } });
+      return res.json({ success: true, message: `${label} deleted` });
+    } catch (err) {
+      return next(err);
+    }
+  };
+
+export const updateDoctor = scopedUpdate(() => prisma.doctor as unknown as ScopedModel, 'Doctor');
+export const deleteDoctor = scopedDelete(() => prisma.doctor as unknown as ScopedModel, 'Doctor');
+export const updateEmergencyContact = scopedUpdate(() => prisma.emergencyContact as unknown as ScopedModel, 'Contact');
+export const deleteEmergencyContact = scopedDelete(() => prisma.emergencyContact as unknown as ScopedModel, 'Contact');
+
+/** GET /settings/onboarding — first-run checklist for a new pharmacy */
+export const getOnboarding = async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const branchId = getBranchId(req);
+    const [branch, settings, medicines, staff, sales] = await Promise.all([
+      prisma.branch.findUnique({ where: { id: branchId }, select: { name: true, address: true, contact: true, gstNumber: true, drugLicenseNo: true } }),
+      prisma.branchSettings.findUnique({ where: { branchId }, select: { address: true, contact: true, enableGst: true, gstNumber: true, onboardedAt: true } }),
+      prisma.medicine.count({ where: { branchId } }),
+      prisma.user.count({ where: { branchId } }),
+      prisma.sale.count({ where: { branchId } }),
+    ]);
+    const steps = [
+      { key: 'shop', done: !!((settings?.address || branch?.address) && (settings?.contact || branch?.contact)), link: '/settings?tab=general' },
+      { key: 'licence', done: !!(branch?.drugLicenseNo && (branch?.gstNumber || settings?.gstNumber || settings?.enableGst === false)), link: '/settings?tab=compliance' },
+      { key: 'medicines', done: medicines > 0, link: '/inventory' },
+      { key: 'staff', done: staff > 1, link: '/employees', optional: true },
+      { key: 'firstSale', done: sales > 0, link: '/sales/new' },
+    ];
+    return res.json({ success: true, data: { completedAt: settings?.onboardedAt ?? null, steps, counts: { medicines, staff, sales } } });
+  } catch (err) {
+    return next(err);
+  }
+};
+
+/** POST /settings/onboarding/complete — hide the checklist */
+export const completeOnboarding = async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const branchId = getBranchId(req);
+    await prisma.branchSettings.updateMany({ where: { branchId }, data: { onboardedAt: new Date() } });
+    return res.json({ success: true });
   } catch (err) {
     return next(err);
   }

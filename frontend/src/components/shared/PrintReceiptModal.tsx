@@ -6,6 +6,7 @@ import { saleApi, settingsApi } from '@/api';
 import { Sale, BranchSettings } from '@/types';
 import { SaleReceipt } from './SaleReceipt';
 import { Button } from '@/components/ui/button';
+import { ShareBillButton } from './ShareBillButton';
 
 interface Props {
   saleId: string | null;
@@ -176,6 +177,7 @@ export function PrintReceiptModal({ saleId, open, onClose }: Props) {
                       Print 2 Copies
                     </Button>
                   )}
+                  {saleId && <ShareBillButton saleId={saleId} size="default" className="w-full" />}
                   <Button variant="outline" className="w-full" onClick={onClose}>
                     Close
                   </Button>

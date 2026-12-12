@@ -37,16 +37,23 @@ export function SaleReturnModal({ open, onClose, saleId }: Props) {
 
   useEffect(() => {
     if (saleData?.details) {
-      setReturnItems(
-        saleData.details.map((d: SaleDetail) => ({
-          medicineId: d.medicineId,
-          medicineName: d.medicine?.productName || '',
-          originalQty: d.qty,
-          rate: d.rate,
-          returnQty: 0,
-          deduction: 0,
-        }))
-      );
+      // One row per medicine (a sale line may span several batches); the refund
+      // rate is what the customer actually paid per unit, after discounts.
+      const byMed = new Map<string, { medicineId: string; medicineName: string; originalQty: number; amount: number }>();
+      saleData.details.forEach((d: SaleDetail) => {
+        const row = byMed.get(d.medicineId) ?? { medicineId: d.medicineId, medicineName: d.medicine?.productName || '', originalQty: 0, amount: 0 };
+        row.originalQty += d.qty;
+        row.amount += Number(d.totalPrice);
+        byMed.set(d.medicineId, row);
+      });
+      setReturnItems([...byMed.values()].map((r) => ({
+        medicineId: r.medicineId,
+        medicineName: r.medicineName,
+        originalQty: r.originalQty,
+        rate: r.originalQty ? Math.round((r.amount / r.originalQty) * 100) / 100 : 0,
+        returnQty: 0,
+        deduction: 0,
+      })));
     }
   }, [saleData]);
 
@@ -65,15 +72,21 @@ export function SaleReturnModal({ open, onClose, saleId }: Props) {
           deduction: i.deduction,
         }));
       if (items.length === 0) throw new Error('No items selected for return');
-      return saleApi.processReturn({ saleId, items, totalDeduction, totalAmount: netReturn });
+      return saleApi.processReturn({ saleId, items });
     },
-    onSuccess: () => {
+    onSuccess: (res) => {
       qc.invalidateQueries({ queryKey: ['sales'] });
-      toast({ title: 'Return processed successfully', variant: 'success' });
+      qc.invalidateQueries({ queryKey: ['medicines'] });
+      const r = (res as { data?: { data?: { returnNo?: string; dueAdjusted?: number; cashRefund?: number } } }).data?.data;
+      const parts = [
+        r?.dueAdjusted ? `${formatCurrency(r.dueAdjusted, symbol)} adjusted against due` : '',
+        r?.cashRefund ? `refund ${formatCurrency(r.cashRefund, symbol)} to customer` : '',
+      ].filter(Boolean).join(', ');
+      toast({ title: `Return ${r?.returnNo ?? ''} processed`, description: parts || undefined, variant: 'success' });
       onClose();
     },
     onError: (err: Error | { response?: { data?: { message?: string } } }) => {
-      const msg = 'response' in err ? err.response?.data?.message : err.message;
+      const msg = 'response' in err ? err.response?.data?.message : (err as Error).message;
       toast({ title: msg || 'Failed to process return', variant: 'destructive' });
     },
   });

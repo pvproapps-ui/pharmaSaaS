@@ -44,6 +44,9 @@ export function Dialog({ open, onClose, title, description, children, className,
     >
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm animate-fade-in" />
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
         className={cn(
           'relative w-full bg-card border border-border rounded-2xl shadow-2xl animate-fade-in',
           sizeMap[size],
@@ -59,6 +62,7 @@ export function Dialog({ open, onClose, title, description, children, className,
             </div>
             <button
               onClick={onClose}
+              aria-label="Close"
               className="ml-4 p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors flex-shrink-0"
             >
               <X className="h-4 w-4" />

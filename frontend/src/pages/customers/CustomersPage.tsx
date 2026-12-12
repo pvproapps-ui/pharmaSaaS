@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus, Search, Users, Trash2, ChevronLeft, ChevronRight, Edit, HandCoins, History } from 'lucide-react';
+import { Plus, Search, Users, Trash2, ChevronLeft, ChevronRight, Edit, HandCoins, History, BookOpen, MessageCircle, UserRound, FileUp } from 'lucide-react';
+import { CustomerProfileModal } from '@/components/shared/CustomerProfileModal';
+import { ContactImportModal } from '@/components/forms/ContactImportModal';
+import { openWhatsApp, duesReminderMessage } from '@/lib/whatsapp';
 import { customerApi, salePaymentApi } from '@/api';
 import { Customer, SalePayment, SalePaymentMode } from '@/types';
 import { CustomerForm } from '@/components/forms/CustomerForm';
@@ -10,6 +13,7 @@ import { Badge } from '@/components/ui/badge';
 import { toast } from '@/hooks/use-toast';
 import { formatDate, formatCurrency, getInitials } from '@/lib/utils';
 import { useAuthStore } from '@/store/auth.store';
+import { CustomerLedgerModal } from '@/components/shared/CustomerLedgerModal';
 
 // ── Credit Settlement Modal ───────────────────────────────────────────────────
 function CreditSettlementModal({ customer, onClose }: { customer: Customer; onClose: () => void }) {
@@ -150,16 +154,28 @@ export function CustomersPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [editCustomer, setEditCustomer] = useState<Customer | null>(null);
   const [creditCustomer, setCreditCustomer] = useState<Customer | null>(null);
+  const [ledgerId, setLedgerId] = useState<string | null>(null);
+  const [profileId, setProfileId] = useState<string | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
+  const canImport = ['MASTER_ADMIN', 'BRANCH_ADMIN', 'MANAGER'].includes(useAuthStore((s) => s.user?.role) || '');
+  const isAdmin = ['MASTER_ADMIN', 'BRANCH_ADMIN'].includes(user?.role || '');
 
-  const { data, isLoading } = useQuery({
+  const withDues = type === 'DUES';
+  type CustomerList = { data: Customer[]; meta?: { total: number; page: number; limit: number; totalPages?: number } };
+  const { data, isLoading } = useQuery<CustomerList>({
     queryKey: ['customers', { search, type, page }],
-    queryFn: () => customerApi.getAll({ search: search || undefined, type: type || undefined, page, limit: 20 }).then((r) => r.data),
+    queryFn: (): Promise<CustomerList> => withDues
+      ? salePaymentApi.getPendingCredits().then((r) => {
+          const all = (r.data.data || []).filter((c: Customer) => !search || c.name.toLowerCase().includes(search.toLowerCase()) || (c.contact || '').includes(search));
+          return { data: all, meta: { total: all.length, page: 1, limit: all.length, totalPages: 1 } };
+        })
+      : customerApi.getAll({ search: search || undefined, type: withDues ? undefined : type || undefined, page, limit: 20 }).then((r) => r.data as unknown as CustomerList),
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => customerApi.delete(id),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['customers'] }); toast({ title: 'Customer deleted', variant: 'success' }); },
-    onError: () => toast({ title: 'Cannot delete — customer has sales records', variant: 'destructive' }),
+    onError: (err: { response?: { data?: { message?: string } } }) => toast({ title: err.response?.data?.message || 'Could not delete customer', variant: 'destructive' }),
   });
 
   const customers: Customer[] = data?.data || [];
@@ -173,13 +189,16 @@ export function CustomersPage() {
             <h1 className="text-xl font-bold">Customers</h1>
             <p className="text-sm text-muted-foreground">{meta?.total || 0} customers</p>
           </div>
-          <Button size="sm" onClick={() => { setEditCustomer(null); setFormOpen(true); }}>
-            <Plus className="h-3.5 w-3.5" />Add Customer
-          </Button>
+          <div className="flex gap-2">
+            {canImport && <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}><FileUp className="h-3.5 w-3.5" />Import</Button>}
+            <Button size="sm" onClick={() => { setEditCustomer(null); setFormOpen(true); }}>
+              <Plus className="h-3.5 w-3.5" />Add Customer
+            </Button>
+          </div>
         </div>
 
         <div className="flex flex-col sm:flex-row gap-3">
-          <div className="relative flex-1 max-w-xs">
+          <div className="relative flex-1 sm:max-w-xs">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
             <input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search customers..."
               className="w-full h-9 pl-8 pr-3 text-sm rounded-lg border border-input bg-background focus:outline-none focus:ring-2 focus:ring-ring" />
@@ -189,13 +208,14 @@ export function CustomersPage() {
             <option value="">All Types</option>
             <option value="REGULAR">Regular</option>
             <option value="WHOLESALE">Wholesale</option>
+            <option value="DUES">With pending dues</option>
           </select>
         </div>
 
         <Card>
           <CardContent className="p-0">
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full text-sm table-sticky-actions">
                 <thead>
                   <tr className="border-b border-border bg-muted/40">
                     <th className="text-left px-4 py-3 font-medium text-muted-foreground text-xs">Customer</th>
@@ -245,16 +265,31 @@ export function CustomersPage() {
                             <td className="px-4 py-3 text-center">
                               <div className="flex items-center justify-center gap-1">
                                 {due > 0 && (
+                                  <button title="Send dues reminder on WhatsApp" aria-label="Send dues reminder on WhatsApp"
+                                    onClick={() => openWhatsApp(duesReminderMessage({ name: c.name, shop: user?.branch?.name || 'our pharmacy', due, symbol }), c.contact)}
+                                    className="p-1 rounded hover:bg-emerald-100 hover:text-emerald-600 text-emerald-600 transition-colors">
+                                    <MessageCircle className="h-4 w-4" />
+                                  </button>
+                                )}
+                                {due > 0 && (
                                   <button onClick={() => setCreditCustomer(c)} className="p-1 rounded hover:bg-emerald-100 hover:text-emerald-600 text-muted-foreground transition-colors" title="Collect payment">
                                     <HandCoins className="h-4 w-4" />
                                   </button>
                                 )}
-                                <button className="p-1 hover:text-primary" onClick={() => { setEditCustomer(c); setFormOpen(true); }}>
+                                <button className="p-1 hover:text-primary" title="Profile, consent, loyalty & reminders" onClick={() => setProfileId(c.id)}>
+                                  <UserRound className="h-4 w-4" />
+                                </button>
+                                <button className="p-1 hover:text-primary" title="Account statement" onClick={() => setLedgerId(c.id)}>
+                                  <BookOpen className="h-4 w-4" />
+                                </button>
+                                <button className="p-1 hover:text-primary" title="Edit" onClick={() => { setEditCustomer(c); setFormOpen(true); }}>
                                   <Edit className="h-4 w-4" />
                                 </button>
-                                <button onClick={() => { if (confirm('Delete customer?')) deleteMutation.mutate(c.id); }} className="p-1 hover:text-destructive">
-                                  <Trash2 className="h-4 w-4" />
-                                </button>
+                                {isAdmin && (
+                                  <button title="Delete" onClick={() => { if (confirm('Delete customer?')) deleteMutation.mutate(c.id); }} className="p-1 hover:text-destructive">
+                                    <Trash2 className="h-4 w-4" />
+                                  </button>
+                                )}
                               </div>
                             </td>
                           </tr>
@@ -285,6 +320,10 @@ export function CustomersPage() {
         onClose={() => { setFormOpen(false); setEditCustomer(null); }}
         customer={editCustomer}
       />
+
+      <CustomerLedgerModal customerId={ledgerId} onClose={() => setLedgerId(null)} />
+      <CustomerProfileModal customerId={profileId} onClose={() => setProfileId(null)} />
+      <ContactImportModal kind="customers" open={importOpen} onClose={() => setImportOpen(false)} />
 
       {creditCustomer && (
         <CreditSettlementModal

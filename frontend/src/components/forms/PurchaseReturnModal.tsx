@@ -42,7 +42,7 @@ export function PurchaseReturnModal({ open, onClose, purchaseId }: Props) {
         purchaseData.histories.map((h: PurchaseHistory) => ({
           medicineId: h.medicineId,
           medicineName: h.medicine?.productName || '',
-          originalQty: h.qty,
+          originalQty: Math.round(Number(h.qty) + Number(h.freeQty ?? 0)),
           supplierPrice: h.supplierPrice,
           returnQty: 0,
         }))
@@ -67,7 +67,7 @@ export function PurchaseReturnModal({ open, onClose, purchaseId }: Props) {
       onClose();
     },
     onError: (err: Error | { response?: { data?: { message?: string } } }) => {
-      const msg = 'response' in err ? err.response?.data?.message : err.message;
+      const msg = 'response' in err ? err.response?.data?.message : (err as Error).message;
       toast({ title: msg || 'Failed to process return', variant: 'destructive' });
     },
   });

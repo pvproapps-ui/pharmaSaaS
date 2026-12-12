@@ -1,31 +1,42 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus, Search, Truck, Trash2, ChevronLeft, ChevronRight, Eye, Edit } from 'lucide-react';
+import { Plus, Search, Truck, Trash2, ChevronLeft, ChevronRight, Eye, Edit, Gauge, FileUp } from 'lucide-react';
+import { SupplierPerformanceModal } from '@/components/shared/ProcurementModals';
+import { ContactImportModal } from '@/components/forms/ContactImportModal';
 import { supplierApi } from '@/api';
-import { Supplier } from '@/types';
+import { Supplier, PRODUCT_TYPE_LABELS } from '@/types';
 import { SupplierForm } from '@/components/forms/SupplierForm';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { toast } from '@/hooks/use-toast';
 import { formatDate, getInitials } from '@/lib/utils';
+import { SupplierLedgerModal } from '@/components/shared/SupplierLedgerModal';
+import { useAuthStore } from '@/store/auth.store';
 
 export function SuppliersPage() {
   const qc = useQueryClient();
+  const [perfId, setPerfId] = useState<string | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
   const [search, setSearch] = useState('');
+  const [supplies, setSupplies] = useState('');
   const [page, setPage] = useState(1);
   const [formOpen, setFormOpen] = useState(false);
   const [editSupplier, setEditSupplier] = useState<Supplier | null>(null);
+  const [ledgerId, setLedgerId] = useState<string | null>(null);
+  const role = useAuthStore((st) => st.user?.role || '');
+  const canManage = ['MASTER_ADMIN', 'BRANCH_ADMIN', 'MANAGER'].includes(role);
+  const isAdmin = ['MASTER_ADMIN', 'BRANCH_ADMIN'].includes(role);
 
   const { data, isLoading } = useQuery({
-    queryKey: ['suppliers', { search, page }],
-    queryFn: () => supplierApi.getAll({ search: search || undefined, page, limit: 20 }).then((r) => r.data),
+    queryKey: ['suppliers', { search, page, supplies }],
+    queryFn: () => supplierApi.getAll({ search: search || undefined, productType: supplies || undefined, page, limit: 20 }).then((r) => r.data),
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => supplierApi.delete(id),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['suppliers'] }); toast({ title: 'Supplier deleted', variant: 'success' }); },
-    onError: () => toast({ title: 'Cannot delete — supplier has purchase records', variant: 'destructive' }),
+    onError: (err: { response?: { data?: { message?: string } } }) => toast({ title: err.response?.data?.message || 'Could not delete supplier', variant: 'destructive' }),
   });
 
   const suppliers: Supplier[] = data?.data || [];
@@ -39,21 +50,30 @@ export function SuppliersPage() {
             <h1 className="text-xl font-bold">Suppliers</h1>
             <p className="text-sm text-muted-foreground">{meta?.total || 0} suppliers</p>
           </div>
-          <Button size="sm" onClick={() => { setEditSupplier(null); setFormOpen(true); }}>
-            <Plus className="h-3.5 w-3.5" />Add Supplier
-          </Button>
+          <div className={`flex gap-2 ${canManage ? '' : 'hidden'}`}>
+            <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}><FileUp className="h-3.5 w-3.5" />Import</Button>
+            <Button size="sm" onClick={() => { setEditSupplier(null); setFormOpen(true); }}>
+              <Plus className="h-3.5 w-3.5" />Add Supplier
+            </Button>
+          </div>
         </div>
 
-        <div className="relative max-w-xs">
+        <div className="flex flex-col sm:flex-row gap-2">
+        <div className="relative sm:max-w-xs flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
           <input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search suppliers..."
             className="w-full h-9 pl-8 pr-3 text-sm rounded-lg border border-input bg-background focus:outline-none focus:ring-2 focus:ring-ring" />
+        </div>
+        <select aria-label="Supplies" value={supplies} onChange={(e) => { setSupplies(e.target.value); setPage(1); }}
+          className="h-9 rounded-lg border border-input bg-background px-3 text-sm sm:w-56">
+          <option value="">All suppliers</option><option value="BRANDED">Ethical / Branded</option><option value="GENERIC">Generic</option><option value="GENERAL">General products</option><option value="NONE">Category not set</option>
+        </select>
         </div>
 
         <Card>
           <CardContent className="p-0">
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full text-sm table-sticky-actions">
                 <thead>
                   <tr className="border-b border-border bg-muted/40">
                     <th className="text-left px-4 py-3 font-medium text-muted-foreground text-xs">Supplier</th>
@@ -81,7 +101,7 @@ export function SuppliersPage() {
                             )}
                             <div>
                               <p className="font-medium">{s.name}</p>
-                              <p className="text-xs text-muted-foreground font-mono">{s.supplierId}</p>
+                              <p className="text-xs text-muted-foreground font-mono">{s.supplierId}{s.productType && <Badge variant={s.productType === 'GENERIC' ? 'success' : s.productType === 'GENERAL' ? 'secondary' : 'default'} className="ml-1.5 text-[9px] font-sans">{PRODUCT_TYPE_LABELS[s.productType]}</Badge>}</p>
                             </div>
                           </div>
                         </td>
@@ -94,13 +114,26 @@ export function SuppliersPage() {
                         <td className="px-4 py-3 text-right text-xs text-muted-foreground hidden lg:table-cell">{formatDate(s.createdAt)}</td>
                         <td className="px-4 py-3 text-center">
                           <div className="flex items-center justify-center gap-1">
-                            <button className="p-1 hover:text-primary"><Eye className="h-4 w-4" /></button>
-                            <button className="p-1 hover:text-primary" onClick={() => { setEditSupplier(s); setFormOpen(true); }}>
-                              <Edit className="h-4 w-4" />
-                            </button>
-                            <button onClick={() => { if (confirm('Delete supplier?')) deleteMutation.mutate(s.id); }} className="p-1 hover:text-destructive">
-                              <Trash2 className="h-4 w-4" />
-                            </button>
+                            {canManage && (
+                              <button className="p-1 hover:text-primary" title="Performance & prices" onClick={() => setPerfId(s.id)}>
+                                <Gauge className="h-4 w-4" />
+                              </button>
+                            )}
+                            {canManage && (
+                              <button className="p-1 hover:text-primary" title="Statement & payments" onClick={() => setLedgerId(s.id)}>
+                                <Eye className="h-4 w-4" />
+                              </button>
+                            )}
+                            {canManage && (
+                              <button className="p-1 hover:text-primary" title="Edit" onClick={() => { setEditSupplier(s); setFormOpen(true); }}>
+                                <Edit className="h-4 w-4" />
+                              </button>
+                            )}
+                            {isAdmin && (
+                              <button title="Delete" onClick={() => { if (confirm('Delete supplier?')) deleteMutation.mutate(s.id); }} className="p-1 hover:text-destructive">
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -112,12 +145,12 @@ export function SuppliersPage() {
                 </tbody>
               </table>
             </div>
-            {meta && meta.totalPages > 1 && (
+            {meta && (meta.totalPages ?? 1) > 1 && (
               <div className="flex items-center justify-between px-4 py-3 border-t border-border">
                 <p className="text-xs text-muted-foreground">Page {page} of {meta.totalPages}</p>
                 <div className="flex gap-1">
                   <Button variant="outline" size="icon" onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1}><ChevronLeft className="h-4 w-4" /></Button>
-                  <Button variant="outline" size="icon" onClick={() => setPage(p => p + 1)} disabled={page >= meta.totalPages}><ChevronRight className="h-4 w-4" /></Button>
+                  <Button variant="outline" size="icon" onClick={() => setPage(p => p + 1)} disabled={page >= (meta.totalPages ?? 1)}><ChevronRight className="h-4 w-4" /></Button>
                 </div>
               </div>
             )}
@@ -130,6 +163,9 @@ export function SuppliersPage() {
         onClose={() => { setFormOpen(false); setEditSupplier(null); }}
         supplier={editSupplier}
       />
+      <SupplierLedgerModal supplierId={ledgerId} onClose={() => setLedgerId(null)} />
+      <SupplierPerformanceModal supplierId={perfId} onClose={() => setPerfId(null)} />
+      <ContactImportModal kind="suppliers" open={importOpen} onClose={() => setImportOpen(false)} />
     </>
   );
 }

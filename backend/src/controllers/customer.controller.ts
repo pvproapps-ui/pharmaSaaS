@@ -2,11 +2,8 @@ import { Response, NextFunction } from 'express';
 import { prisma } from '../lib/prisma';
 import { AppError } from '../middleware/error.middleware';
 import { AuthRequest } from '../middleware/auth.middleware';
+import { getBranchId } from '../utils/branch.utils';
 
-const getBranchId = (req: AuthRequest): string => {
-  if (req.user?.role === 'MASTER_ADMIN' && req.query.branchId) return req.query.branchId as string;
-  return req.user!.branchId!;
-};
 
 export const getCustomers = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
@@ -30,7 +27,7 @@ export const getCustomers = async (req: AuthRequest, res: Response, next: NextFu
       prisma.customer.count({ where }),
     ]);
 
-    return res.json({ success: true, data: customers, meta: { total, page: parseInt(String(page)), limit: parseInt(String(limit)) } });
+    return res.json({ success: true, data: customers, meta: { total, page: parseInt(String(page)), limit: parseInt(String(limit)), totalPages: Math.max(1, Math.ceil(total / parseInt(String(limit)))) } });
   } catch (err) {
     return next(err);
   }
@@ -56,9 +53,9 @@ export const getCustomerById = async (req: AuthRequest, res: Response, next: Nex
 export const createCustomer = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const branchId = getBranchId(req);
-    const { name, pharmacyName, email, type, contact, address, note, regularDiscount, targetAmount, targetDiscount } = req.body;
+    const { name, pharmacyName, email, type, contact, address, note, regularDiscount, targetAmount, targetDiscount, gstNumber, stateCode, whatsappOptIn, marketingOptIn } = req.body;
 
-    const customerId = `CUS-${Date.now()}`;
+    const customerId = `CUS-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
     const customer = await prisma.$transaction(async (tx) => {
       const c = await tx.customer.create({
         data: {
@@ -74,6 +71,9 @@ export const createCustomer = async (req: AuthRequest, res: Response, next: Next
           regularDiscount,
           targetAmount,
           targetDiscount,
+          gstNumber: gstNumber ? String(gstNumber).toUpperCase() : null,
+          stateCode: stateCode || (gstNumber ? String(gstNumber).slice(0, 2) : null),
+          ...(whatsappOptIn || marketingOptIn ? { whatsappOptIn: !!whatsappOptIn, marketingOptIn: !!marketingOptIn, consentUpdatedAt: new Date(), consentSource: 'At registration' } : {}),
           image: req.file ? req.file.filename : null,
         },
       });
@@ -95,6 +95,10 @@ export const updateCustomer = async (req: AuthRequest, res: Response, next: Next
 
     const updateData = { ...req.body };
     if (req.file) updateData.image = req.file.filename;
+    if (updateData.gstNumber) {
+      updateData.gstNumber = String(updateData.gstNumber).toUpperCase();
+      if (!updateData.stateCode) updateData.stateCode = updateData.gstNumber.slice(0, 2);
+    }
 
     const customer = await prisma.customer.update({ where: { id: req.params.id }, data: updateData });
     return res.json({ success: true, data: customer });
@@ -108,6 +112,9 @@ export const deleteCustomer = async (req: AuthRequest, res: Response, next: Next
     const branchId = getBranchId(req);
     const existing = await prisma.customer.findFirst({ where: { id: req.params.id, branchId } });
     if (!existing) return next(new AppError(404, 'Customer not found'));
+    if (await prisma.sale.count({ where: { customerId: existing.id } })) {
+      return next(new AppError(409, `${existing.name} has sales history and cannot be deleted.`));
+    }
     await prisma.customer.delete({ where: { id: req.params.id } });
     return res.json({ success: true, message: 'Customer deleted' });
   } catch (err) {
@@ -129,7 +136,22 @@ export const getCustomerLedger = async (req: AuthRequest, res: Response, next: N
       },
     });
     if (!customer) return next(new AppError(404, 'Customer not found'));
-    return res.json({ success: true, data: customer });
+
+    const [payments, returns] = await Promise.all([
+      prisma.salePayment.findMany({
+        where: { branchId, customerId: customer.id },
+        include: { sale: { select: { invoiceNo: true } }, collector: { select: { name: true } } },
+        orderBy: { createdAt: 'desc' },
+        take: 200,
+      }),
+      prisma.saleReturn.findMany({
+        where: { branchId, customerId: customer.id },
+        include: { sale: { select: { invoiceNo: true } } },
+        orderBy: { createdAt: 'desc' },
+        take: 200,
+      }),
+    ]);
+    return res.json({ success: true, data: { ...customer, payments, returns } });
   } catch (err) {
     return next(err);
   }

@@ -3,11 +3,8 @@ import { prisma } from '../lib/prisma';
 import { AppError } from '../middleware/error.middleware';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { writeAuditLog } from '../utils/audit.utils';
+import { getBranchId } from '../utils/branch.utils';
 
-const getBranchId = (req: AuthRequest): string => {
-  if (req.user?.role === 'MASTER_ADMIN' && req.query.branchId) return req.query.branchId as string;
-  return req.user!.branchId!;
-};
 
 /** Export all branch data as JSON */
 export const exportBackup = async (req: AuthRequest, res: Response, next: NextFunction) => {

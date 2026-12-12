@@ -33,3 +33,14 @@ Thumbs.db
 
 # Upload files (runtime)
 backend/uploads/
+
+# Supplier bills kept by the bill scanner (private business records)
+backend/storage/
+
+# Third-party medicine dataset (scraped; licence unclear) — not part of the product
+indian_medicine_data.json
+updated_indian_medicine_data.csv
+
+# NRCeS Drug Information Service Bundle (download per release from nrces.in; ~100 MB) and its exported search file
+DrugInfromationServiceBundle_*/
+DrugInformationServiceBundle_*/

@@ -14,6 +14,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { formatCurrency, formatDate, isExpiringSoon } from '@/lib/utils';
+import { OnboardingChecklist } from '@/components/shared/OnboardingChecklist';
+import { useTranslation } from 'react-i18next';
 
 const BAR_COLORS = ['#6366f1', '#8b5cf6', '#a78bfa', '#c4b5fd', '#ddd6fe'];
 
@@ -70,6 +72,7 @@ function KpiCard({
 }
 
 export function DashboardPage() {
+  const { t } = useTranslation();
   const { user } = useAuthStore();
   const symbol = user?.branch?.symbol || '$';
 
@@ -99,90 +102,92 @@ export function DashboardPage() {
   return (
     <div className="space-y-5 page-enter">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-foreground">Dashboard</h1>
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold text-foreground">{t('dash.title')}</h1>
           <p className="text-sm text-muted-foreground">{formatDate(new Date())} — {user?.branch?.name || 'Platform'}</p>
         </div>
-        <Link to="/sales/new">
-          <Button size="sm" className="gap-1.5 shadow-sm">
-            <Zap className="h-3.5 w-3.5" />New Sale
+        <Link to="/sales/new" className="flex-shrink-0">
+          <Button size="sm" className="gap-1.5 shadow-sm whitespace-nowrap">
+            <Zap className="h-3.5 w-3.5" />{t('dash.newSale')}
           </Button>
         </Link>
       </div>
 
+      <OnboardingChecklist />
+
       {/* KPI Grid */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         <KpiCard
-          title="Today's Sales"
+          title={t('dash.todaysSales')}
           value={formatCurrency(k?.todaySalesAmount || 0, symbol)}
-          stat1Label="Transactions"
+          stat1Label={t('dash.transactions')}
           stat1Value={k?.todaySalesCount || 0}
-          stat2Label="Due"
+          stat2Label={t('dash.due')}
           stat2Value={formatCurrency(k?.todayDueAmount || 0, symbol)}
           icon={ShoppingCart}
           gradient="linear-gradient(135deg, #1565C0 0%, #42A5F5 100%)"
         />
         <KpiCard
-          title="Cash Collected"
+          title={t('dash.cashCollected')}
           value={formatCurrency(k?.todayPaidAmount || 0, symbol)}
-          stat1Label="Paid today"
+          stat1Label={t('dash.paidToday')}
           stat1Value={formatCurrency(k?.todayPaidAmount || 0, symbol)}
-          stat2Label="Outstanding"
+          stat2Label={t('dash.outstanding')}
           stat2Value={formatCurrency(k?.todayDueAmount || 0, symbol)}
           icon={DollarSign}
           gradient="linear-gradient(135deg, #2E7D32 0%, #66BB6A 100%)"
         />
         <KpiCard
-          title="Month Sales"
+          title={t('dash.monthSales')}
           value={formatCurrency(k?.monthSalesAmount || 0, symbol)}
-          stat1Label="Invoices"
+          stat1Label={t('dash.invoices')}
           stat1Value={k?.monthSalesCount || 0}
-          stat2Label="Purchases"
+          stat2Label={t('dash.purchases')}
           stat2Value={formatCurrency(k?.todayPurchaseAmount || 0, symbol)}
           icon={TrendingUp}
           gradient="linear-gradient(135deg, #4527A0 0%, #7C4DFF 100%)"
         />
         <KpiCard
-          title="Medicines"
+          title={t('dash.medicines')}
           value={k?.totalMedicines || 0}
-          stat1Label="Expired"
+          stat1Label={t('dash.expired')}
           stat1Value={k?.expiredMedicines || 0}
-          stat2Label="Low stock alerts"
+          stat2Label={t('dash.lowStockAlerts')}
           stat2Value={data?.shortStockMedicines?.length || 0}
           icon={Package}
           gradient="linear-gradient(135deg, #00695C 0%, #26A69A 100%)"
         />
         <KpiCard
-          title="Customers"
+          title={t('dash.customers')}
           value={k?.totalCustomers || 0}
-          stat1Label="Total registered"
+          stat1Label={t('dash.totalRegistered')}
           stat1Value={k?.totalCustomers || 0}
           icon={Users}
           gradient="linear-gradient(135deg, #AD1457 0%, #F06292 100%)"
         />
         <KpiCard
-          title="Suppliers"
+          title={t('dash.suppliers')}
           value={k?.totalSuppliers || 0}
-          stat1Label="Total registered"
+          stat1Label={t('dash.totalRegistered')}
           stat1Value={k?.totalSuppliers || 0}
           icon={Truck}
           gradient="linear-gradient(135deg, #E65100 0%, #FFA726 100%)"
         />
         <KpiCard
-          title="Today's Purchases"
+          title={t('dash.todaysPurchases')}
           value={formatCurrency(k?.todayPurchaseAmount || 0, symbol)}
-          stat1Label="Purchase amount"
+          stat1Label={t('dash.purchaseAmount')}
           stat1Value={formatCurrency(k?.todayPurchaseAmount || 0, symbol)}
           icon={PackageOpen}
           gradient="linear-gradient(135deg, #0277BD 0%, #29B6F6 100%)"
         />
         <KpiCard
-          title="Stock Alerts"
+          title={t('dash.stockAlerts')}
           value={(data?.shortStockMedicines?.length || 0) + (data?.expiringSoonMedicines?.length || 0)}
-          stat1Label="Low stock"
+          stat1Label={t('dash.lowStock')}
           stat1Value={data?.shortStockMedicines?.length || 0}
-          stat2Label="Expiring soon"
+          stat2Label={t('dash.expiringSoon')}
           stat2Value={data?.expiringSoonMedicines?.length || 0}
           icon={AlertTriangle}
           gradient="linear-gradient(135deg, #B71C1C 0%, #EF5350 100%)"
@@ -310,7 +315,7 @@ export function DashboardPage() {
                 </div>
               ))}
               {!data?.shortStockMedicines?.length && (
-                <p className="text-sm text-muted-foreground text-center py-6">All stock levels healthy</p>
+                <p className="text-sm text-muted-foreground text-center py-6">{t('dash.allHealthy')}</p>
               )}
             </div>
           </CardContent>
@@ -345,7 +350,7 @@ export function DashboardPage() {
                 </div>
               ))}
               {!data?.expiringSoonMedicines?.length && (
-                <p className="text-sm text-muted-foreground text-center py-6">No expiry issues</p>
+                <p className="text-sm text-muted-foreground text-center py-6">{t('dash.noExpiry')}</p>
               )}
             </div>
           </CardContent>
@@ -374,11 +379,11 @@ export function DashboardPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border bg-muted/30">
-                  <th className="text-left px-5 py-2.5 font-medium text-muted-foreground text-xs">Invoice</th>
-                  <th className="text-left px-5 py-2.5 font-medium text-muted-foreground text-xs hidden sm:table-cell">Customer</th>
-                  <th className="text-right px-5 py-2.5 font-medium text-muted-foreground text-xs">Amount</th>
-                  <th className="text-center px-5 py-2.5 font-medium text-muted-foreground text-xs hidden sm:table-cell">Status</th>
-                  <th className="text-right px-5 py-2.5 font-medium text-muted-foreground text-xs">Date</th>
+                  <th className="text-left px-5 py-2.5 font-medium text-muted-foreground text-xs">{t('dash.invoice')}</th>
+                  <th className="text-left px-5 py-2.5 font-medium text-muted-foreground text-xs hidden sm:table-cell">{t('dash.customer')}</th>
+                  <th className="text-right px-5 py-2.5 font-medium text-muted-foreground text-xs">{t('dash.amount')}</th>
+                  <th className="text-center px-5 py-2.5 font-medium text-muted-foreground text-xs hidden sm:table-cell">{t('dash.status')}</th>
+                  <th className="text-right px-5 py-2.5 font-medium text-muted-foreground text-xs">{t('dash.date')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -397,7 +402,7 @@ export function DashboardPage() {
                 ))}
                 {!data?.recentSales?.length && (
                   <tr>
-                    <td colSpan={5} className="text-center py-8 text-muted-foreground text-sm">No sales yet today</td>
+                    <td colSpan={5} className="text-center py-8 text-muted-foreground text-sm">{t('dash.noSalesToday')}</td>
                   </tr>
                 )}
               </tbody>

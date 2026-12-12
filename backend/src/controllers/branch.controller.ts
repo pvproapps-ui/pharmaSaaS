@@ -44,19 +44,23 @@ export const getBranchById = async (req: AuthRequest, res: Response, next: NextF
 
 export const createBranch = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    const { name, code, address, contact, email, currency, symbol, description, adminName, adminEmail, adminPassword } = req.body;
+    const { name, code, address, contact, email, currency, symbol, description, gstNumber, drugLicenseNo, stateCode, panNumber, adminName, adminEmail, adminPassword } = req.body;
+
+    if (adminEmail && await prisma.user.findUnique({ where: { email: adminEmail } })) {
+      return next(new AppError(409, 'Admin email is already in use'));
+    }
 
     const existing = await prisma.branch.findUnique({ where: { code } });
     if (existing) return next(new AppError(409, 'Branch code already exists'));
 
     const branch = await prisma.$transaction(async (tx) => {
       const newBranch = await tx.branch.create({
-        data: { name, code, address, contact, email, currency: currency || 'USD', symbol: symbol || '$', description },
+        data: { name, code, address, contact, email, currency: currency || 'INR', symbol: symbol || '₹', description, gstNumber, drugLicenseNo, stateCode, panNumber },
       });
 
       // Create branch settings
       await tx.branchSettings.create({
-        data: { branchId: newBranch.id, siteName: name, email, contact, address, currency: currency || 'USD', symbol: symbol || '$' },
+        data: { branchId: newBranch.id, siteName: name, email, contact, address, currency: currency || 'INR', symbol: symbol || '₹' },
       });
 
       // Create branch admin
@@ -90,16 +94,22 @@ export const createBranch = async (req: AuthRequest, res: Response, next: NextFu
 export const updateBranch = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const { id } = req.params;
-    const { name, address, contact, email, currency, symbol, description, isActive, logo } = req.body;
+    const { name, address, contact, email, currency, symbol, description, isActive, logo,
+      gstNumber, drugLicenseNo, stateCode, panNumber } = req.body;
+    const isMaster = req.user?.role === 'MASTER_ADMIN';
 
-    // Non-master-admins can only update their own branch
-    if (req.user?.role !== 'MASTER_ADMIN' && req.user?.branchId !== id) {
+    // Non-master-admins can only update their own branch, and never its active status
+    if (!isMaster && req.user?.branchId !== id) {
       return next(new AppError(403, 'Cannot update another branch'));
     }
 
     const branch = await prisma.branch.update({
       where: { id },
-      data: { name, address, contact, email, currency, symbol, description, isActive, logo },
+      data: {
+        name, address, contact, email, currency, symbol, description, logo,
+        gstNumber, drugLicenseNo, stateCode, panNumber,
+        isActive: isMaster && typeof isActive === 'boolean' ? isActive : undefined,
+      },
     });
 
     return res.json({ success: true, data: branch });
@@ -141,7 +151,7 @@ export const getBranchStats = async (req: AuthRequest, res: Response, next: Next
 
     const [todaySales, totalMedicines, shortStock, expiringSoon, totalCustomers] = await Promise.all([
       prisma.sale.aggregate({
-        where: { branchId, createdAt: { gte: today } },
+        where: { branchId, status: 'COMPLETED', createdAt: { gte: today } },
         _sum: { totalAmount: true },
         _count: true,
       }),

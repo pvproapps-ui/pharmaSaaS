@@ -135,6 +135,9 @@ export const SaleReceipt = forwardRef<HTMLDivElement, SaleReceiptProps>(
             large
           />
           <Row label="Paid" value={formatCurrency(Number(sale.paidAmount), sym)} />
+          {(sale.tenders?.length ?? 0) > 1 && sale.tenders!.map((tn) => (
+            <Row key={tn.id} label={`  ${tn.mode === 'CASH' ? 'Cash' : tn.mode === 'UPI' ? 'UPI' : tn.mode === 'CARD' ? 'Card' : 'Cheque'}`} value={formatCurrency(Number(tn.amount), sym)} />
+          ))}
           {Number(sale.dueAmount) > 0 && (
             <Row label="Due" value={formatCurrency(Number(sale.dueAmount), sym)} />
           )}
@@ -167,7 +170,7 @@ export const SaleReceipt = forwardRef<HTMLDivElement, SaleReceiptProps>(
         )}
 
         <div style={{ textAlign: 'center', fontSize: isThermal ? 8 : 10, opacity: 0.45, marginTop: 8 }}>
-          Powered by VizagSmart
+          Powered by PharmaSmart
         </div>
       </div>
     );

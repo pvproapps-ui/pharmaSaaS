@@ -14,6 +14,7 @@ import { toast } from '@/hooks/use-toast';
 import { formatDate } from '@/lib/utils';
 import { BillingModal } from '@/components/forms/BillingModal';
 import { SubscriptionBadge } from '@/components/shared/SubscriptionBadge';
+import { OrganizationsCard } from './OrganizationsCard';
 
 const branchSchema = z.object({
   name: z.string().min(2, 'Name required'),
@@ -126,7 +127,7 @@ export function BranchesPage() {
       )}
 
       {/* Search */}
-      <div className="relative max-w-xs">
+      <div className="relative sm:max-w-xs">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
         <input
           value={search}
@@ -237,6 +238,7 @@ export function BranchesPage() {
           }}
         />
       )}
+      <OrganizationsCard branches={branches} />
     </div>
   );
 }

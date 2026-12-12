@@ -1,11 +1,20 @@
-import { Outlet } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
+import { BottomNav } from './BottomNav';
+import { QuickSaleWidget } from '@/components/quick-sale/QuickSaleWidget';
+import { SubscriptionBanner } from './SubscriptionBanner';
 import { cn } from '@/lib/utils';
 
 export function AppLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const { pathname } = useLocation();
+  // The POS has its own fixed checkout bar where the tab bar would sit
+  const showBottomNav = pathname !== '/sales/new';
+
+  // Close the drawer after navigating
+  useEffect(() => { setSidebarOpen(false); }, [pathname]);
 
   // Initialize dark mode from localStorage
   useEffect(() => {
@@ -14,7 +23,7 @@ export function AppLayout() {
   }, []);
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
+    <div className="flex h-screen h-[100dvh] overflow-hidden bg-background">
       {/* Desktop sidebar */}
       <aside className="hidden lg:flex lg:flex-col w-52 flex-shrink-0 border-r border-sidebar-border">
         <Sidebar />
@@ -43,9 +52,12 @@ export function AppLayout() {
       {/* Main content */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <Header onMenuClick={() => setSidebarOpen(true)} />
-        <main className="flex-1 overflow-y-auto scrollbar-thin p-4 lg:p-6">
+        <SubscriptionBanner />
+        <main className="app-main flex-1 overflow-y-auto scrollbar-thin p-4 lg:p-6">
           <Outlet />
         </main>
+        {showBottomNav && <BottomNav onMore={() => setSidebarOpen(true)} />}
+        <QuickSaleWidget />
       </div>
     </div>
   );

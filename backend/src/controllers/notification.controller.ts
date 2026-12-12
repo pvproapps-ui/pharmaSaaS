@@ -1,18 +1,20 @@
 import { Response, NextFunction } from 'express';
 import { prisma } from '../lib/prisma';
 import { AuthRequest } from '../middleware/auth.middleware';
+import { sendMail, mailEnabled, escapeHtml } from '../utils/mailer';
+import { getBranchId } from '../utils/branch.utils';
 
-const getBranchId = (req: AuthRequest): string => {
-  if (req.user?.role === 'MASTER_ADMIN' && req.query.branchId) return req.query.branchId as string;
-  return req.user!.branchId!;
-};
 
 export const getNotifications = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
+    // Master admin has no branch inbox unless one is selected
+    if (req.user?.role === 'MASTER_ADMIN' && !req.query.branchId) {
+      return res.json({ success: true, data: [], meta: { total: 0, unreadCount: 0, page: 1, limit: 30 } });
+    }
     const branchId = getBranchId(req);
     const { unreadOnly, page = '1', limit = '30' } = req.query;
 
-    const where: Record<string, unknown> = { branchId };
+    const where: Record<string, unknown> = { branchId, channel: 'IN_APP' };
     if (unreadOnly === 'true') where.isRead = false;
 
     const skip = (parseInt(String(page)) - 1) * parseInt(String(limit));
@@ -24,7 +26,7 @@ export const getNotifications = async (req: AuthRequest, res: Response, next: Ne
         take: parseInt(String(limit)),
       }),
       prisma.notificationLog.count({ where }),
-      prisma.notificationLog.count({ where: { branchId, isRead: false } }),
+      prisma.notificationLog.count({ where: { branchId, channel: 'IN_APP', isRead: false } }),
     ]);
 
     return res.json({ success: true, data: notifications, meta: { total, unreadCount, page: parseInt(String(page)), limit: parseInt(String(limit)) } });
@@ -73,9 +75,9 @@ export const generateAlerts = async () => {
 
     // Low stock alerts
     if (settings?.notifyLowStock !== false) {
-      const threshold = settings?.lowStockThreshold ?? 10;
+      // Each medicine's own alert level decides what is "low"
       const lowStockMeds = await prisma.medicine.findMany({
-        where: { branchId: branch.id, instock: { gt: 0, lte: threshold } },
+        where: { branchId: branch.id, isActive: true, instock: { gt: 0, lte: prisma.medicine.fields.shortStock } },
         select: { id: true, productName: true, instock: true },
         take: 20,
       });
@@ -126,6 +128,33 @@ export const generateAlerts = async () => {
               entityType: 'MedicineBatch',
             },
           });
+        }
+      }
+    }
+
+    // Daily email digest to the branch's notification address (when email is configured)
+    if (settings?.notifyEmail && mailEnabled()) {
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const sentToday = await prisma.notificationLog.findFirst({ where: { branchId: branch.id, channel: 'EMAIL', type: 'DAILY_DIGEST', sentAt: { gte: today } } });
+      if (!sentToday) {
+        const [low, expiring, expired] = await Promise.all([
+          prisma.medicine.findMany({ where: { branchId: branch.id, isActive: true, instock: { lte: prisma.medicine.fields.shortStock } }, select: { productName: true, instock: true }, orderBy: { instock: 'asc' }, take: 50 }),
+          prisma.medicineBatch.findMany({ where: { branchId: branch.id, qty: { gt: 0 }, expiryDate: { gte: now, lte: expiryWindow } }, include: { medicine: { select: { productName: true } } }, orderBy: { expiryDate: 'asc' }, take: 50 }),
+          prisma.medicineBatch.count({ where: { branchId: branch.id, qty: { gt: 0 }, expiryDate: { lt: now } } }),
+        ]);
+        if (low.length || expiring.length || expired) {
+          const li = (t: string) => `<li>${escapeHtml(t)}</li>`;
+          const ok = await sendMail({
+            to: settings.notifyEmail,
+            subject: `${branch.name}: ${low.length} low stock, ${expiring.length} expiring soon`,
+            html: `<h3>${escapeHtml(branch.name)} — daily stock alert</h3>`
+              + (expired ? `<p><b>${expired} batch(es) have expired stock on the shelf.</b> Write them off or return them to the supplier.</p>` : '')
+              + (low.length ? `<h4>Low stock</h4><ul>${low.map((m) => li(`${m.productName}: ${m.instock} left`)).join('')}</ul>` : '')
+              + (expiring.length ? `<h4>Expiring within ${alertDays} days</h4><ul>${expiring.map((b) => li(`${b.medicine.productName} (batch ${b.batchNo}, ${b.qty} units) — ${b.expiryDate.toLocaleDateString('en-IN')}`)).join('')}</ul>` : ''),
+          });
+          if (ok) {
+            await prisma.notificationLog.create({ data: { branchId: branch.id, channel: 'EMAIL', type: 'DAILY_DIGEST', title: 'Daily stock email', message: `Sent to ${settings.notifyEmail}` } });
+          }
         }
       }
     }

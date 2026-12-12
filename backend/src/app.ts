@@ -13,6 +13,9 @@ import { startCronJobs } from './jobs/subscription.job';
 
 const app = express();
 
+// Trust nginx reverse proxy (required for rate-limiting and X-Forwarded-For)
+app.set('trust proxy', 1);
+
 // Security & utilities
 app.use(helmet({
   crossOriginResourcePolicy: { policy: 'cross-origin' },
@@ -21,11 +24,18 @@ app.use(helmet({
 app.use(cors({ origin: config.corsOrigin, credentials: true }));
 app.use(compression());
 app.use(morgan(config.nodeEnv === 'development' ? 'dev' : 'combined'));
-app.use(express.json({ limit: '10mb' }));
+// Keep the raw bytes too: payment webhooks are signed over the exact body
+app.use(express.json({ limit: '10mb', verify: (req, _res, buf) => { (req as express.Request & { rawBody?: Buffer }).rawBody = buf; } }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // Static uploads
-app.use('/uploads', express.static(path.join(process.cwd(), config.upload.dir)));
+// Uploaded files are inert: no script can run from them even if one slips through
+app.use('/uploads', express.static(path.join(process.cwd(), config.upload.dir), {
+  setHeaders: (res) => {
+    res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox");
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+  },
+}));
 
 // API routes
 app.use('/api', apiRouter);

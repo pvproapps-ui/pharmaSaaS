@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Plus, Search, PackageOpen, ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Plus, Search, PackageOpen, ChevronLeft, ChevronRight, RotateCcw, Eye } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
 import { purchaseApi } from '@/api';
 import { Purchase } from '@/types';
 import { Card, CardContent } from '@/components/ui/card';
@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { PurchaseReturnModal } from '@/components/forms/PurchaseReturnModal';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { useAuthStore } from '@/store/auth.store';
+import { ScannedBillsCard } from '@/components/purchases/ScannedBillsCard';
 
 export function PurchasesPage() {
   const { user } = useAuthStore();
@@ -16,6 +17,7 @@ export function PurchasesPage() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [returnPurchaseId, setReturnPurchaseId] = useState<string | null>(null);
+  const navigate = useNavigate();
 
   const { data, isLoading } = useQuery({
     queryKey: ['purchases', { search, page }],
@@ -37,7 +39,7 @@ export function PurchasesPage() {
         </Link>
       </div>
 
-      <div className="relative max-w-xs">
+      <div className="relative sm:max-w-xs">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
         <input
           value={search}
@@ -50,7 +52,7 @@ export function PurchasesPage() {
       <Card>
         <CardContent className="p-0">
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full text-sm table-sticky-actions">
               <thead>
                 <tr className="border-b border-border bg-muted/40">
                   <th className="text-left px-4 py-3 font-medium text-muted-foreground text-xs">Invoice</th>
@@ -67,13 +69,16 @@ export function PurchasesPage() {
                     <tr key={i}>{Array.from({ length: 6 }).map((_, j) => <td key={j} className="px-4 py-3"><div className="h-4 bg-muted rounded animate-pulse" /></td>)}</tr>
                   ))
                   : purchases.map((p) => (
-                    <tr key={p.id} className="hover:bg-muted/30 transition-colors">
-                      <td className="px-4 py-3 font-mono text-xs text-primary">{p.invoiceNo}</td>
+                    <tr key={p.id} className="hover:bg-muted/30 transition-colors cursor-pointer" onClick={() => navigate(`/purchases/${p.id}`)}>
+                      <td className="px-4 py-3 font-mono text-xs text-primary underline-offset-2 hover:underline">{p.invoiceNo}</td>
                       <td className="px-4 py-3 hidden sm:table-cell text-muted-foreground">{p.supplier?.name}</td>
                       <td className="px-4 py-3 text-center hidden md:table-cell">{p.histories?.length || 0} items</td>
                       <td className="px-4 py-3 text-right font-semibold">{formatCurrency(p.grandTotal, symbol)}</td>
                       <td className="px-4 py-3 text-right text-xs text-muted-foreground hidden lg:table-cell">{formatDate(p.purchaseDate)}</td>
-                      <td className="px-4 py-3 text-center">
+                      <td className="px-4 py-3 text-center whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                        <button className="p-1 hover:text-primary transition-colors" title="Open invoice — check or edit lines" onClick={() => navigate(`/purchases/${p.id}`)}>
+                          <Eye className="h-4 w-4" />
+                        </button>
                         <button
                           className="p-1 hover:text-orange-500 transition-colors"
                           title="Process Return"
@@ -96,12 +101,12 @@ export function PurchasesPage() {
               </tbody>
             </table>
           </div>
-          {meta && meta.totalPages > 1 && (
+          {meta && (meta.totalPages ?? 1) > 1 && (
             <div className="flex items-center justify-between px-4 py-3 border-t border-border">
               <p className="text-xs text-muted-foreground">Page {page} of {meta.totalPages}</p>
               <div className="flex gap-1">
                 <Button variant="outline" size="icon" onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1}><ChevronLeft className="h-4 w-4" /></Button>
-                <Button variant="outline" size="icon" onClick={() => setPage(p => p + 1)} disabled={page >= meta.totalPages}><ChevronRight className="h-4 w-4" /></Button>
+                <Button variant="outline" size="icon" onClick={() => setPage(p => p + 1)} disabled={page >= (meta.totalPages ?? 1)}><ChevronRight className="h-4 w-4" /></Button>
               </div>
             </div>
           )}
@@ -112,6 +117,7 @@ export function PurchasesPage() {
         onClose={() => setReturnPurchaseId(null)}
         purchaseId={returnPurchaseId}
       />
+      <ScannedBillsCard />
     </div>
   );
 }

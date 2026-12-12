@@ -11,10 +11,15 @@
     "db:migrate": "prisma migrate dev",
     "db:push": "prisma db push",
     "db:studio": "prisma studio",
-    "db:seed": "tsx src/seed.ts"
+    "db:seed": "tsx src/seed.ts",
+    "test:e2e": "bash scripts/test-e2e.sh",
+    "db:migrate:deploy": "prisma migrate deploy",
+    "test:unit": "tsx --test tests/unit/*.test.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^0.133.0",
     "@prisma/client": "^5.14.0",
+    "@tesseract.js-data/eng": "^1.0.0",
     "@types/node-cron": "^3.0.11",
     "@types/nodemailer": "^8.0.0",
     "bcryptjs": "^2.4.3",
@@ -32,7 +37,10 @@
     "multer": "^1.4.5-lts.1",
     "node-cron": "^4.2.1",
     "nodemailer": "^8.0.4",
+    "pdfjs-dist": "^4.10.38",
     "pdfkit": "^0.15.0",
+    "sharp": "^0.35.5",
+    "tesseract.js": "^7.0.0",
     "uuid": "^10.0.0",
     "winston": "^3.13.0",
     "zod": "^4.3.6"

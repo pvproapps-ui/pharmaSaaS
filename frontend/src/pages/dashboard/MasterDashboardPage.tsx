@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
-import { Building2, Users, ShoppingCart, TrendingUp, CheckCircle, XCircle, Plus, ArrowRight } from 'lucide-react';
+import { Building2, Users, ShoppingCart, TrendingUp, CheckCircle, XCircle, Plus, ArrowRight, CalendarClock } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { dashboardApi } from '@/api';
+import { dashboardApi, subscriptionApi } from '@/api';
 import { StatsCard } from '@/components/shared/StatsCard';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -13,6 +13,11 @@ export function MasterDashboardPage() {
     queryKey: ['master-dashboard'],
     queryFn: () => dashboardApi.getMaster().then((r) => r.data.data),
     refetchInterval: 60_000,
+  });
+
+  const { data: expiring = [] } = useQuery({
+    queryKey: ['subscriptions-expiring'],
+    queryFn: () => subscriptionApi.getExpiring().then((r) => r.data.data),
   });
 
   if (isLoading) {
@@ -38,12 +43,39 @@ export function MasterDashboardPage() {
       </div>
 
       {/* KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="mobile-tiles grid grid-cols-2 lg:grid-cols-4 gap-4">
         <StatsCard title="Total Branches" value={data?.totalBranches || 0} subtitle={`${data?.activeBranches || 0} active`} icon={Building2} iconColor="text-blue-600" iconBg="bg-blue-100 dark:bg-blue-900/30" />
         <StatsCard title="Active Branches" value={data?.activeBranches || 0} icon={CheckCircle} iconColor="text-emerald-600" iconBg="bg-emerald-100 dark:bg-emerald-900/30" />
         <StatsCard title="Total Users" value={data?.totalUsers || 0} icon={Users} iconColor="text-violet-600" iconBg="bg-violet-100 dark:bg-violet-900/30" />
         <StatsCard title="Platform Sales" value={formatCurrency(data?.totalSalesAmount || 0)} subtitle={`${data?.totalSalesCount || 0} total`} icon={ShoppingCart} iconColor="text-orange-600" iconBg="bg-orange-100 dark:bg-orange-900/30" />
       </div>
+
+      {expiring.length > 0 && (
+        <Card className="border-amber-300 dark:border-amber-700">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm flex items-center gap-2"><CalendarClock className="h-4 w-4 text-amber-600" />Subscriptions ending within 30 days</CardTitle>
+          </CardHeader>
+          <CardContent className="p-0">
+            <ul className="divide-y divide-border">
+              {expiring.map((sub: { id: string; endDate: string; status: string; branch: { id: string; name: string; code: string }; plan: { name: string } }) => {
+                const days = Math.ceil((new Date(sub.endDate).getTime() - Date.now()) / 86400000);
+                return (
+                  <li key={sub.id} className="flex items-center gap-3 px-4 py-2.5">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium truncate">{sub.branch.name} <span className="text-xs text-muted-foreground">({sub.branch.code})</span></p>
+                      <p className="text-xs text-muted-foreground">{sub.plan.name} · ends {formatDate(sub.endDate)}</p>
+                    </div>
+                    <Badge variant={days < 0 ? 'destructive' : days <= 7 ? 'warning' : 'secondary'}>
+                      {days < 0 ? `In grace (${-days}d over)` : days === 0 ? 'Ends today' : `${days} days left`}
+                    </Badge>
+                    <Link to="/branches" className="text-xs text-primary hover:underline whitespace-nowrap">Renew</Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Branch Summary */}
       <Card>

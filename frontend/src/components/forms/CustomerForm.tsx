@@ -23,6 +23,8 @@ const schema = z.object({
   regularDiscount: z.string().optional(),
   targetAmount: z.string().optional(),
   targetDiscount: z.string().optional(),
+  gstNumber: z.string().optional().refine((v) => !v || /^[0-9]{2}[A-Za-z0-9]{13}$/.test(v), 'GSTIN must be 15 characters, starting with the 2-digit state code'),
+  stateCode: z.string().optional(),
 });
 
 type FormData = z.infer<typeof schema>;
@@ -54,6 +56,8 @@ export function CustomerForm({ open, onClose, customer }: Props) {
         regularDiscount: customer.regularDiscount?.toString() || '',
         targetAmount: customer.targetAmount?.toString() || '',
         targetDiscount: customer.targetDiscount?.toString() || '',
+        gstNumber: customer.gstNumber || '',
+        stateCode: customer.stateCode || '',
       });
     } else {
       reset({ type: 'REGULAR' });
@@ -92,6 +96,8 @@ export function CustomerForm({ open, onClose, customer }: Props) {
           <Input label="Regular Discount %" type="number" step="0.01" min={0} max={100} {...register('regularDiscount')} />
           <Input label="Target Amount" type="number" step="0.01" {...register('targetAmount')} />
           <Input label="Target Discount %" type="number" step="0.01" min={0} max={100} {...register('targetDiscount')} />
+          <Input label="GSTIN (for B2B invoices)" placeholder="e.g. 36ABCDE1234F1Z5" error={errors.gstNumber?.message} {...register('gstNumber')} />
+          <Input label="State code" placeholder="From GSTIN if blank, e.g. 36" maxLength={2} {...register('stateCode')} />
           <div className="sm:col-span-2">
             <Textarea label="Address" rows={2} {...register('address')} />
           </div>

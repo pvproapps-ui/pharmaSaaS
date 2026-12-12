@@ -1,5 +1,7 @@
 import { Response, NextFunction } from 'express';
 import { prisma } from '../lib/prisma';
+import { Prisma } from '@prisma/client';
+import { FEATURES } from '../utils/entitlements';
 import { AppError } from '../middleware/error.middleware';
 import { AuthRequest } from '../middleware/auth.middleware';
 
@@ -37,7 +39,7 @@ export const getPlans = async (_req: AuthRequest, res: Response, next: NextFunct
 
 export const createPlan = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    const { name, description, monthlyPrice, yearlyPrice, amcCharge, otcCharge, maxUsers, maxMedicines, features, sortOrder } = req.body;
+    const { name, description, monthlyPrice, yearlyPrice, amcCharge, otcCharge, maxUsers, maxMedicines, features, sortOrder, entitlements } = req.body;
     const plan = await prisma.subscriptionPlan.create({
       data: {
         name, description,
@@ -48,6 +50,7 @@ export const createPlan = async (req: AuthRequest, res: Response, next: NextFunc
         maxUsers: maxUsers ? parseInt(maxUsers) : null,
         maxMedicines: maxMedicines ? parseInt(maxMedicines) : null,
         features: features || null,
+        ...(entitlements !== undefined ? { entitlements: Array.isArray(entitlements) ? entitlements.filter((f: string) => f in FEATURES) : Prisma.DbNull } : {}),
         sortOrder: parseInt(sortOrder) || 0,
       },
     });
@@ -57,7 +60,7 @@ export const createPlan = async (req: AuthRequest, res: Response, next: NextFunc
 
 export const updatePlan = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    const { name, description, monthlyPrice, yearlyPrice, amcCharge, otcCharge, maxUsers, maxMedicines, features, sortOrder } = req.body;
+    const { name, description, monthlyPrice, yearlyPrice, amcCharge, otcCharge, maxUsers, maxMedicines, features, sortOrder, entitlements } = req.body;
     const plan = await prisma.subscriptionPlan.update({
       where: { id: req.params.id },
       data: {
@@ -69,6 +72,7 @@ export const updatePlan = async (req: AuthRequest, res: Response, next: NextFunc
         maxUsers: maxUsers ? parseInt(maxUsers) : null,
         maxMedicines: maxMedicines ? parseInt(maxMedicines) : null,
         features: features || null,
+        ...(entitlements !== undefined ? { entitlements: Array.isArray(entitlements) ? entitlements.filter((f: string) => f in FEATURES) : Prisma.DbNull } : {}),
         sortOrder: parseInt(sortOrder) || 0,
       },
     });

@@ -2,13 +2,16 @@ import { NavLink, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, Building2, Pill, Users, Truck, ShoppingCart,
   PackageOpen, UserCog, BarChart3, Settings, ChevronDown,
-  AlertTriangle, ClipboardList, LogOut, Activity, DollarSign, X, Package,
-  SlidersHorizontal, Package2, ShieldCheck,
+  AlertTriangle, ClipboardList, ClipboardCheck, LogOut, Activity, DollarSign, X, Package,
+  SlidersHorizontal, Package2, ShieldCheck, CalendarClock, BookOpenCheck, ArrowRightLeft, Brain, Sparkles, CreditCard, HeartHandshake, Library,
+  UsersRound,
 } from 'lucide-react';
 import { useAuthStore } from '@/store/auth.store';
+import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
 import { useState } from 'react';
 import { getInitials } from '@/lib/utils';
+import { useSubscription } from '@/hooks/useSubscription';
 
 // ── Sidebar color tokens ─────────────────────────────────────────────
 const S = {
@@ -31,7 +34,21 @@ interface NavItem {
   children?: NavItem[];
   roles?: string[];
   badge?: number;
+  /** Plan feature key; hidden when the subscription does not include it */
+  feature?: string;
 }
+
+// Menu labels double as stable ids; their translations live under nav.*
+const NAV_KEYS: Record<string, string> = {
+  'Master Dashboard': 'nav.masterDashboard', Branches: 'nav.branches', 'All Branches': 'nav.allBranches', 'Subscription Plans': 'nav.plans',
+  Dashboard: 'nav.dashboard', Inventory: 'nav.inventory', 'All Medicines': 'nav.allMedicines', 'Stock Alerts': 'nav.stockAlerts',
+  'Batch Management': 'nav.batches', 'Stock Adjustments': 'nav.stockAdjustments', Sales: 'nav.sales', 'All Sales': 'nav.allSales',
+  'New Sale / POS': 'nav.newSale', 'Pending Sales': 'nav.pendingSales', Purchases: 'nav.purchases', 'All Purchases': 'nav.allPurchases',
+  'New Purchase': 'nav.newPurchase', 'Purchase Orders': 'nav.purchaseOrders', Customers: 'nav.customers', Suppliers: 'nav.suppliers',
+  'Expiry Centre': 'nav.expiry', 'Stock Ledger': 'nav.ledger', 'Stock Counts': 'nav.counts', 'Branch Transfers': 'nav.transfers', 'Purchase Plan': 'nav.purchasePlan',
+  'Ask PharmaSmart': 'nav.assistant', Subscription: 'nav.subscription', 'Customer Care': 'nav.crm', 'Product Master': 'nav.productMaster',
+  Employees: 'nav.employees', 'HR & Payroll': 'nav.hr', Finance: 'nav.finance', Reports: 'nav.reports', 'Audit Log': 'nav.auditLog', Settings: 'nav.settings',
+};
 
 const masterNavItems: NavItem[] = [
   { label: 'Master Dashboard', href: '/master-dashboard', icon: Activity },
@@ -42,17 +59,24 @@ const masterNavItems: NavItem[] = [
       { label: 'Subscription Plans', href: '/billing/plans', icon: Package },
     ],
   },
+  { label: 'Product Master', href: '/inventory/master', icon: Library },
 ];
 
 const branchNavItems: NavItem[] = [
   { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
+  { label: 'Ask PharmaSmart', href: '/insights', icon: Sparkles, roles: ['BRANCH_ADMIN', 'MASTER_ADMIN', 'MANAGER'], feature: 'insights' },
   {
     label: 'Inventory', icon: Pill,
     children: [
       { label: 'All Medicines', href: '/inventory', icon: Pill },
+      { label: 'Product Master', href: '/inventory/master', icon: Library },
       { label: 'Stock Alerts', href: '/inventory?status=low', icon: AlertTriangle },
+      { label: 'Expiry Centre', href: '/inventory/expiry', icon: CalendarClock, roles: ['BRANCH_ADMIN', 'MASTER_ADMIN', 'MANAGER'] },
       { label: 'Batch Management', href: '/inventory/batches', icon: Package2 },
       { label: 'Stock Adjustments', href: '/inventory/stock-adjustments', icon: SlidersHorizontal },
+      { label: 'Stock Counts', href: '/inventory/counts', icon: ClipboardCheck },
+      { label: 'Branch Transfers', href: '/inventory/transfers', icon: ArrowRightLeft, feature: 'multi_branch' },
+      { label: 'Stock Ledger', href: '/inventory/ledger', icon: BookOpenCheck },
     ],
   },
   {
@@ -60,21 +84,27 @@ const branchNavItems: NavItem[] = [
     children: [
       { label: 'All Sales', href: '/sales', icon: ClipboardList },
       { label: 'New Sale / POS', href: '/sales/new', icon: ShoppingCart },
+      { label: 'Pending Sales', href: '/sales/pending', icon: ClipboardCheck, roles: ['BRANCH_ADMIN'] },
     ],
   },
   {
-    label: 'Purchases', icon: PackageOpen,
+    label: 'Purchases', icon: PackageOpen, roles: ['BRANCH_ADMIN', 'MASTER_ADMIN', 'MANAGER'],
     children: [
       { label: 'All Purchases', href: '/purchases', icon: ClipboardList },
       { label: 'New Purchase', href: '/purchases/new', icon: PackageOpen },
+      { label: 'Purchase Plan', href: '/purchases/plan', icon: Brain, feature: 'purchase_planning' },
+      { label: 'Purchase Orders', href: '/purchases/orders', icon: ClipboardList },
     ],
   },
   { label: 'Customers', href: '/customers', icon: Users },
+  { label: 'Customer Care', href: '/crm', icon: HeartHandshake, roles: ['BRANCH_ADMIN', 'MASTER_ADMIN', 'MANAGER'], feature: 'crm' },
   { label: 'Suppliers', href: '/suppliers', icon: Truck },
   { label: 'Employees', href: '/employees', icon: UserCog, roles: ['BRANCH_ADMIN', 'MASTER_ADMIN', 'MANAGER'] },
+  { label: 'HR & Payroll', href: '/hr', icon: UsersRound },
   { label: 'Finance', href: '/finance', icon: DollarSign, roles: ['BRANCH_ADMIN', 'MASTER_ADMIN', 'MANAGER'] },
-  { label: 'Reports', href: '/reports', icon: BarChart3 },
+  { label: 'Reports', href: '/reports', icon: BarChart3, roles: ['BRANCH_ADMIN', 'MASTER_ADMIN', 'MANAGER'] },
   { label: 'Audit Log', href: '/audit-logs', icon: ShieldCheck, roles: ['BRANCH_ADMIN', 'MASTER_ADMIN'] },
+  { label: 'Subscription', href: '/billing', icon: CreditCard, roles: ['BRANCH_ADMIN'] },
   { label: 'Settings', href: '/settings', icon: Settings, roles: ['BRANCH_ADMIN', 'MASTER_ADMIN'] },
 ];
 
@@ -88,10 +118,13 @@ function NavItemComponent({
 }) {
   const location = useLocation();
   const { user } = useAuthStore();
+  const { t } = useTranslation();
+  const { has } = useSubscription();
   const isChildActive = item.children?.some((c) => c.href && location.pathname === c.href) ?? false;
   const open = openGroup === item.label;
 
   if (item.roles && !item.roles.includes(user?.role || '')) return null;
+  if (!has(item.feature)) return null;
 
   // ── Group (has children) ──
   if (item.children) {
@@ -108,7 +141,7 @@ function NavItemComponent({
           onMouseLeave={(e) => { if (!isChildActive && !open) (e.currentTarget as HTMLElement).style.background = 'transparent'; }}
         >
           <item.icon className="h-4 w-4 flex-shrink-0" />
-          <span className="flex-1 text-left">{item.label}</span>
+          <span className="flex-1 text-left">{t(NAV_KEYS[item.label] ?? item.label)}</span>
           <ChevronDown
             className="h-3.5 w-3.5 transition-transform duration-200 flex-shrink-0"
             style={{ opacity: 0.6, transform: open ? 'rotate(180deg)' : 'rotate(0deg)' }}
@@ -120,7 +153,7 @@ function NavItemComponent({
             className="ml-4 mt-0.5 pl-4 space-y-0.5 py-1"
             style={{ borderLeft: `1px solid ${S.subLine}` }}
           >
-            {item.children.map((child) => (
+            {item.children.filter((child) => !child.roles || child.roles.includes(user?.role || '')).map((child) => (
               <NavItemComponent key={child.href || child.label} item={child} depth={depth + 1} />
             ))}
           </div>
@@ -154,7 +187,7 @@ function NavItemComponent({
             boxShadow: isActive ? '0 0 0 3px rgba(167,139,250,0.25)' : 'none',
           }}
         />
-        <span className="flex-1 truncate">{item.label}</span>
+        <span className="flex-1 truncate">{t(NAV_KEYS[item.label] ?? item.label)}</span>
       </NavLink>
     );
   }
@@ -175,7 +208,7 @@ function NavItemComponent({
       {({ isActive }) => (
         <>
           <item.icon className="h-4 w-4 flex-shrink-0" style={{ opacity: isActive ? 1 : 0.8 }} />
-          <span className="flex-1 truncate">{item.label}</span>
+          <span className="flex-1 truncate">{t(NAV_KEYS[item.label] ?? item.label)}</span>
           {item.badge !== undefined && item.badge > 0 && (
             <span
               className="text-[10px] font-bold rounded-full px-1.5 min-w-[1.1rem] text-center"
@@ -233,7 +266,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
         )}
         <div className="min-w-0 flex-1">
           <p className="font-bold text-base leading-tight text-white">
-            {isMaster ? 'VizagSmart' : (user?.branch?.name || 'VizagSmart')}
+            {isMaster ? 'PharmaSmart' : (user?.branch?.name || 'PharmaSmart')}
           </p>
           <p className="text-xs font-medium" style={{ color: 'rgba(255,255,255,0.60)' }}>
             PharmaSaaS

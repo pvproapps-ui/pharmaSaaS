@@ -1,4 +1,6 @@
 import { Menu, Bell, Sun, Moon, Search, ChevronDown, X, CheckCheck } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { LanguageSwitcher } from '@/components/shared/LanguageSwitcher';
 import { useState, useEffect, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/store/auth.store';
@@ -7,6 +9,7 @@ import { cn } from '@/lib/utils';
 import { Link } from 'react-router-dom';
 import { notificationApi } from '@/api';
 import { NotificationLog } from '@/types';
+import { ShiftBar } from '@/components/pos/ShiftBar';
 
 interface HeaderProps {
   onMenuClick: () => void;
@@ -20,6 +23,7 @@ const NOTIF_ICONS: Record<string, string> = {
 };
 
 export function Header({ onMenuClick }: HeaderProps) {
+  const { t } = useTranslation();
   const { user, logout } = useAuthStore();
   const qc = useQueryClient();
   const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'));
@@ -81,7 +85,7 @@ export function Header({ onMenuClick }: HeaderProps) {
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
         <input
           type="text"
-          placeholder="Search medicines, customers..."
+          placeholder={t('header.search')}
           className="w-full h-9 pl-9 pr-4 text-sm rounded-lg bg-muted/60 border border-border/50 placeholder:text-muted-foreground focus:bg-background transition-colors"
         />
         <kbd className="absolute right-3 top-1/2 -translate-y-1/2 hidden lg:inline-flex h-5 select-none items-center gap-1 rounded border border-border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground opacity-60">
@@ -103,12 +107,15 @@ export function Header({ onMenuClick }: HeaderProps) {
           </div>
         )}
 
+        {/* Start / end shift and cash handovers (branch staff) */}
+        {user?.branch && ['BRANCH_ADMIN', 'MANAGER', 'SALESMAN'].includes(user.role) && <ShiftBar symbol="₹" />}
+
         {/* Quick sale button */}
         <Link
           to="/sales/new"
           className="hidden md:flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
         >
-          + New Sale
+          + {t('header.newSale')}
         </Link>
 
         {/* Notifications */}
@@ -129,7 +136,7 @@ export function Header({ onMenuClick }: HeaderProps) {
             <div className="absolute right-0 top-full mt-2 w-80 bg-card border border-border rounded-2xl shadow-2xl z-50 overflow-hidden">
               {/* Header */}
               <div className="flex items-center justify-between px-4 py-3 border-b border-border">
-                <p className="text-sm font-semibold">Notifications</p>
+                <p className="text-sm font-semibold">{t('header.notifications')}</p>
                 <div className="flex items-center gap-2">
                   {unreadCount > 0 && (
                     <button
@@ -148,7 +155,7 @@ export function Header({ onMenuClick }: HeaderProps) {
               {/* List */}
               <div className="max-h-80 overflow-y-auto divide-y divide-border">
                 {notifications.length === 0 ? (
-                  <div className="py-8 text-center text-sm text-muted-foreground">No notifications</div>
+                  <div className="py-8 text-center text-sm text-muted-foreground">{t('header.noNotifications')}</div>
                 ) : (
                   notifications.map((n) => (
                     <div
@@ -185,6 +192,8 @@ export function Header({ onMenuClick }: HeaderProps) {
             </div>
           )}
         </div>
+
+        <LanguageSwitcher compact className="hidden sm:inline-flex px-1.5 py-1 rounded-lg hover:bg-muted text-muted-foreground" />
 
         {/* Dark mode toggle */}
         <button

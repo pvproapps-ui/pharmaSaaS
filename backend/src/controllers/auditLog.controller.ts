@@ -1,11 +1,8 @@
 import { Response, NextFunction } from 'express';
 import { prisma } from '../lib/prisma';
 import { AuthRequest } from '../middleware/auth.middleware';
+import { getBranchId, dateRange } from '../utils/branch.utils';
 
-const getBranchId = (req: AuthRequest): string => {
-  if (req.user?.role === 'MASTER_ADMIN' && req.query.branchId) return req.query.branchId as string;
-  return req.user!.branchId!;
-};
 
 export const getAuditLogs = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
@@ -20,7 +17,7 @@ export const getAuditLogs = async (req: AuthRequest, res: Response, next: NextFu
     if (from || to) {
       where.createdAt = {};
       if (from) (where.createdAt as Record<string, unknown>).gte = new Date(String(from));
-      if (to) (where.createdAt as Record<string, unknown>).lte = new Date(String(to));
+      if (to) (where.createdAt as Record<string, unknown>).lte = dateRange(undefined, to)!.lte;
     }
 
     const skip = (parseInt(String(page)) - 1) * parseInt(String(limit));
@@ -34,7 +31,7 @@ export const getAuditLogs = async (req: AuthRequest, res: Response, next: NextFu
       prisma.auditLog.count({ where }),
     ]);
 
-    return res.json({ success: true, data: logs, meta: { total, page: parseInt(String(page)), limit: parseInt(String(limit)) } });
+    return res.json({ success: true, data: logs, meta: { total, page: parseInt(String(page)), limit: parseInt(String(limit)), totalPages: Math.max(1, Math.ceil(total / parseInt(String(limit)))) } });
   } catch (err) {
     return next(err);
   }

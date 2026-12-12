@@ -1,12 +1,17 @@
+import { useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Printer } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, Ban, Printer, Stethoscope } from 'lucide-react';
+import { Dialog, DialogFooter } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { toast } from '@/hooks/use-toast';
+import { ShareBillButton } from '@/components/shared/ShareBillButton';
 import { saleApi } from '@/api';
 import { Sale } from '@/types';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { formatCurrency, formatDateTime } from '@/lib/utils';
+import { formatCurrency, formatDate, formatDateTime } from '@/lib/utils';
 import { useAuthStore } from '@/store/auth.store';
 
 export function SaleDetailPage() {
@@ -21,6 +26,22 @@ export function SaleDetailPage() {
   });
 
   const handlePrint = () => window.print();
+  const qc = useQueryClient();
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [reason, setReason] = useState('');
+  const canCancel = ['MASTER_ADMIN', 'BRANCH_ADMIN', 'MANAGER'].includes(user?.role || '');
+  const cancelMutation = useMutation({
+    mutationFn: () => saleApi.cancel(id!, reason),
+    onSuccess: (res) => {
+      qc.invalidateQueries({ queryKey: ['sale', id] });
+      qc.invalidateQueries({ queryKey: ['sales'] });
+      qc.invalidateQueries({ queryKey: ['medicines'] });
+      toast({ title: 'Invoice cancelled', description: (res.data as { message?: string }).message, variant: 'success' });
+      setCancelOpen(false);
+    },
+    onError: (err: { response?: { data?: { message?: string } } }) =>
+      toast({ title: err.response?.data?.message || 'Could not cancel', variant: 'destructive' }),
+  });
 
   if (isLoading) {
     return (
@@ -55,8 +76,23 @@ export function SaleDetailPage() {
             <p className="text-sm text-muted-foreground">{formatDateTime(sale.createdAt)}</p>
           </div>
         </div>
-        <Button size="sm" onClick={handlePrint}><Printer className="h-3.5 w-3.5" />Print</Button>
+        <div className="flex gap-2">
+          {canCancel && sale.status !== 'CANCELLED' && !sale.returns?.length && (
+            <Button size="sm" variant="outline" className="text-destructive" onClick={() => { setReason(''); setCancelOpen(true); }}>
+              <Ban className="h-3.5 w-3.5" />Cancel invoice
+            </Button>
+          )}
+          <ShareBillButton saleId={sale.id} />
+          <Button size="sm" onClick={handlePrint}><Printer className="h-3.5 w-3.5" />Print</Button>
+        </div>
       </div>
+
+      {sale.status === 'CANCELLED' && (
+        <div className="rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm print:hidden">
+          <p className="font-semibold text-destructive">This invoice was cancelled{sale.cancelledAt ? ` on ${formatDateTime(sale.cancelledAt)}` : ''}.</p>
+          {sale.cancelReason && <p className="text-muted-foreground">Reason: {sale.cancelReason}</p>}
+        </div>
+      )}
 
       {/* Invoice Card */}
       <Card className="print:shadow-none print:border-none">
@@ -64,13 +100,15 @@ export function SaleDetailPage() {
           {/* Branch & Invoice info */}
           <div className="flex flex-col sm:flex-row justify-between gap-4 pb-4 border-b border-border">
             <div>
-              <p className="text-lg font-bold text-primary">{user?.branch?.name || 'VizagSmart'}</p>
+              <p className="text-lg font-bold text-primary">{user?.branch?.name || 'PharmaSmart'}</p>
               <p className="text-sm text-muted-foreground">{user?.branch?.address}</p>
               <p className="text-sm text-muted-foreground">{user?.branch?.contact}</p>
             </div>
             <div className="text-right">
               <p className="text-2xl font-mono font-bold">{sale.invoiceNo}</p>
-              <Badge variant={payVariant} className="mt-1">{sale.payStatus}</Badge>
+              {sale.status === 'CANCELLED'
+                ? <Badge variant="destructive" className="mt-1">CANCELLED</Badge>
+                : <Badge variant={payVariant} className="mt-1">{sale.payStatus}</Badge>}
               <p className="text-xs text-muted-foreground mt-1">{formatDateTime(sale.createdAt)}</p>
             </div>
           </div>
@@ -92,6 +130,14 @@ export function SaleDetailPage() {
               {sale.counter && <p className="text-xs text-muted-foreground">Counter: {sale.counter}</p>}
             </div>
           </div>
+
+          {(sale.patientName || sale.doctorName || sale.prescriptionNo) && (
+            <div className="rounded-xl bg-muted/40 px-4 py-3 text-sm grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div><p className="text-[11px] uppercase text-muted-foreground">Patient</p><p className="font-medium">{sale.patientName || '—'}{sale.patientAge ? `, ${sale.patientAge}` : ''}</p>{sale.patientContact && <p className="text-xs text-muted-foreground">{sale.patientContact}</p>}</div>
+              <div><p className="text-[11px] uppercase text-muted-foreground flex items-center gap-1"><Stethoscope className="h-3 w-3" />Doctor</p><p className="font-medium">{sale.doctorName || '—'}</p></div>
+              <div><p className="text-[11px] uppercase text-muted-foreground">Prescription</p><p className="font-medium">{sale.prescriptionNo || '—'}</p>{sale.prescriptionDate && <p className="text-xs text-muted-foreground">{formatDate(sale.prescriptionDate)}</p>}</div>
+            </div>
+          )}
 
           {/* Items Table */}
           <div className="overflow-x-auto">
@@ -149,6 +195,11 @@ export function SaleDetailPage() {
                 <span className="text-muted-foreground">Paid</span>
                 <span className="text-emerald-600 font-medium">{formatCurrency(sale.paidAmount, symbol)}</span>
               </div>
+              {(sale.tenders?.length ?? 0) > 1 && (
+                <div className="py-1 border-b border-border text-xs text-muted-foreground">
+                  Paid as {sale.tenders!.map((tn) => `${tn.mode.charAt(0) + tn.mode.slice(1).toLowerCase()} ${formatCurrency(Number(tn.amount), symbol)}${tn.reference ? ` (ref. ${tn.reference})` : ''}`).join(' + ')}
+                </div>
+              )}
               {sale.dueAmount > 0 && (
                 <div className="flex justify-between py-1 border-b border-border">
                   <span className="text-muted-foreground">Due</span>
@@ -168,6 +219,17 @@ export function SaleDetailPage() {
           </p>
         </CardContent>
       </Card>
+      <Dialog open={cancelOpen} onClose={() => setCancelOpen(false)} title={`Cancel invoice ${sale.invoiceNo}?`}
+        description="Stock goes back to its batches and the customer's account is reversed. The invoice number is kept for your records." size="sm">
+        <Input label="Reason *" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Billed to wrong patient" />
+        {Number(sale.paidAmount) > 0 && (
+          <p className="text-xs text-amber-600 mt-2">Refund {formatCurrency(Number(sale.paidAmount), symbol)} to the customer if it was collected.</p>
+        )}
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setCancelOpen(false)}>Keep invoice</Button>
+          <Button variant="destructive" disabled={reason.trim().length < 3} loading={cancelMutation.isPending} onClick={() => cancelMutation.mutate()}>Cancel invoice</Button>
+        </DialogFooter>
+      </Dialog>
     </div>
   );
 }
